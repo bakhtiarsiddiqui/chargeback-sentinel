@@ -131,3 +131,14 @@ def score(features: DisputeFeatures):
 def get_model_evaluation():
     return _evaluation or {"schemaVersion": "1.0", "evaluation": {
         "status": "unavailable", "reason": "Evaluation unavailable"}}
+
+
+class TomQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    message: str = Field(min_length=1, max_length=500)
+
+
+@app.post("/tom/intent")
+def classify_intent(question: TomQuestion):
+    from .tom import classify
+    return classify(question.message)

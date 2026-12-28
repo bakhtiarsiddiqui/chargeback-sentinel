@@ -1,3 +1,4 @@
+import {merchantRouter} from "./merchant.js";
 import express from "express";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -180,7 +181,9 @@ app.use((req, res, next) => {
     return res.status(415).json({ error: "JSON required" });
   next();
 });
+app.use("/api/merchant/voice", express.json({limit:"32kb", inflate:false}));
 app.use(express.json({ limit: "8kb", inflate: false }));
+app.use("/api/merchant",merchantRouter());
 for (const [path, handler] of Object.entries({
   "/score-dispute": scoreDispute,
   "/verify-evidence": verifyEvidence,
