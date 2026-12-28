@@ -12,7 +12,7 @@ export function toMlFeatures(d) {
     delivery_address_match_billing: d.deliveryAddressMatchBilling,
     three_ds_authenticated: d.threeDsAuthenticated,
     refund_issued: d.refundInitiated,
-    ip_country_matches_billing_country: d.ipCountryMatch
+    ip_country_matches_billing_country: d.ipCountryMatch,
   };
 }
 
@@ -23,7 +23,7 @@ export async function requestModel(path, features) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(features),
     redirect: "error",
-    signal: AbortSignal.timeout(6000)
+    signal: AbortSignal.timeout(6000),
   });
   if (!response.ok) throw new Error("Model unavailable");
   return response.json();

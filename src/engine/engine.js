@@ -2,50 +2,51 @@ const REQUIRED_EVIDENCE = {
   product_not_received: [
     {
       key: "deliveryProof",
-      label: "Proof of delivery"
+      label: "Proof of delivery",
     },
     {
       key: "trackingStatus",
       label: "Carrier tracking history",
-      validate: (value) => ["delivered", "out_for_delivery", "service_accessed"].includes(value)
+      validate: (value) =>
+        ["delivered", "out_for_delivery", "service_accessed"].includes(value),
     },
     {
       key: "communicationEvidence",
-      label: "Customer communication trail"
+      label: "Customer communication trail",
     },
     {
       key: "termsAccepted",
-      label: "Terms and checkout acceptance"
-    }
+      label: "Terms and checkout acceptance",
+    },
   ],
   fraudulent_transaction: [
     {
       key: "deviceFingerprintMatch",
-      label: "Device fingerprint"
+      label: "Device fingerprint",
     },
     {
       key: "ipCountryMatch",
-      label: "IP-country consistency"
+      label: "IP-country consistency",
     },
     {
       key: "deliveryProof",
-      label: "Fulfillment evidence"
-    }
+      label: "Fulfillment evidence",
+    },
   ],
   digital_service: [
     {
       key: "deliveryProof",
-      label: "Access or usage logs"
+      label: "Access or usage logs",
     },
     {
       key: "customerAcknowledgedReceipt",
-      label: "Customer acknowledgment"
+      label: "Customer acknowledgment",
     },
     {
       key: "termsAccepted",
-      label: "Terms acceptance"
-    }
-  ]
+      label: "Terms acceptance",
+    },
+  ],
 };
 
 function round(value) {
@@ -56,12 +57,17 @@ export const SLA_TARGET_HOURS = Number(process.env.SLA_TARGET_HOURS || 72);
 
 export function calculateDisputeSla(dispute, refDate = new Date()) {
   const normalized = normalizeDispute(dispute);
-  const disputeTime = new Date(normalized.disputeDate || normalized.orderDate || refDate).getTime();
+  const disputeTime = new Date(
+    normalized.disputeDate || normalized.orderDate || refDate,
+  ).getTime();
   const deadlineTime = disputeTime + SLA_TARGET_HOURS * 3600 * 1000;
   const refTime = new Date(refDate).getTime();
   const hoursRemaining = Math.round((deadlineTime - refTime) / (3600 * 1000));
 
-  const isResolved = Boolean(normalized.sessionAction || (normalized.outcome && normalized.outcome !== "pending"));
+  const isResolved = Boolean(
+    normalized.sessionAction ||
+      (normalized.outcome && normalized.outcome !== "pending"),
+  );
 
   let status = "within_sla";
   if (isResolved) {
@@ -81,7 +87,7 @@ export function calculateDisputeSla(dispute, refDate = new Date()) {
     deadlineIso: new Date(deadlineTime).toISOString(),
     hoursRemaining,
     isResolved,
-    status
+    status,
   };
 }
 
@@ -89,16 +95,20 @@ export function normalizeDispute(rawDispute) {
   return {
     ...rawDispute,
     amount: Number(rawDispute.amount),
-    previousDisputesByCustomer: Number(rawDispute.previousDisputesByCustomer || 0),
+    previousDisputesByCustomer: Number(
+      rawDispute.previousDisputesByCustomer || 0,
+    ),
     analystReviewMinutes: Number(rawDispute.analystReviewMinutes || 30),
-    evidenceDocs: rawDispute.evidenceDocs || []
+    evidenceDocs: rawDispute.evidenceDocs || [],
   };
 }
 
 // Checks documentation completeness for the merchant's dispute defense
 export function verifyEvidence(dispute) {
   const normalized = normalizeDispute(dispute);
-  const requiredItems = REQUIRED_EVIDENCE[normalized.disputeType] || REQUIRED_EVIDENCE.product_not_received;
+  const requiredItems =
+    REQUIRED_EVIDENCE[normalized.disputeType] ||
+    REQUIRED_EVIDENCE.product_not_received;
 
   const missingItems = requiredItems
     .filter((item) => {
@@ -110,20 +120,26 @@ export function verifyEvidence(dispute) {
     .map((item) => item.label);
 
   const riskFlags = [];
-  if (normalized.refundInitiated) riskFlags.push("Refund already initiated before dispute resolution");
+  if (normalized.refundInitiated)
+    riskFlags.push("Refund already initiated before dispute resolution");
   if (!normalized.ipCountryMatch) riskFlags.push("IP geography mismatch");
-  if (normalized.previousDisputesByCustomer >= 2) riskFlags.push("Repeat dispute behavior observed");
-  if (!normalized.deliveryProof) riskFlags.push("No delivery or access proof present");
-  if (!normalized.communicationEvidence) riskFlags.push("No customer communication trail attached");
+  if (normalized.previousDisputesByCustomer >= 2)
+    riskFlags.push("Repeat dispute behavior observed");
+  if (!normalized.deliveryProof)
+    riskFlags.push("No delivery or access proof present");
+  if (!normalized.communicationEvidence)
+    riskFlags.push("No customer communication trail attached");
 
-  const completenessScore = round((requiredItems.length - missingItems.length) / requiredItems.length);
+  const completenessScore = round(
+    (requiredItems.length - missingItems.length) / requiredItems.length,
+  );
 
   return {
     completenessScore,
     missingItems,
     riskFlags,
     requiredItems: requiredItems.map((item) => item.label),
-    sufficient: completenessScore >= 0.75 && missingItems.length <= 1
+    sufficient: completenessScore >= 0.75 && missingItems.length <= 1,
   };
 }
 
@@ -195,7 +211,11 @@ export function scoreDispute(dispute) {
   let decision = "needs_more_evidence";
   if (score >= 0.72 && evidence.sufficient && expectedRecovery > 0) {
     decision = "ready_to_submit";
-  } else if (score < 0.45 || expectedRecovery <= 0 || normalized.refundInitiated) {
+  } else if (
+    score < 0.45 ||
+    expectedRecovery <= 0 ||
+    normalized.refundInitiated
+  ) {
     decision = "do_not_contest";
   }
 
@@ -207,7 +227,7 @@ export function scoreDispute(dispute) {
     contestCost,
     decision,
     reasonCodes,
-    evidence
+    evidence,
   };
 }
 
@@ -238,25 +258,13 @@ export class ResponseNarrativeAgent {
     const normalized = normalizeDispute(dispute);
     const ver = evidence || verifyEvidence(normalized);
     const scoring = mlScoring || scoreDispute(normalized);
-    const winProb = scoring.source === "FastAPI" && typeof scoring.winProbability === "number" ? Math.round(scoring.winProbability * 100) : null;
+    const winProb =
+      scoring.source === "FastAPI" && typeof scoring.winProbability === "number"
+        ? Math.round(scoring.winProbability * 100)
+        : null;
 
     // ── Deterministic Fallback Template ──────────────────────────────────────
-    const fallbackText = [
-      `We respectfully contest dispute ${normalized.id} for ${normalized.amount} ${normalized.currency}.`,
-      winProb !== null
-        ? `Our review indicates a ${winProb}% contest success likelihood from a synthetic model.`
-        : "This draft requires analyst verification.",
-      normalized.deliveryProof
-        ? `The order shows a fulfillment status of "${normalized.trackingStatus}" and supporting proof has been attached.`
-        : "We currently lack complete fulfillment proof and recommend collecting carrier or service access records before submission.",
-      normalized.customerAcknowledgedReceipt
-        ? "The customer communication trail includes an acknowledgment of receipt or usage."
-        : "No direct customer acknowledgment is currently attached.",
-      normalized.refundInitiated
-        ? "A refund has already been initiated, which materially lowers the value of contesting this dispute."
-        : "No merchant refund was initiated before the dispute, preserving the economic value of contesting.",
-      `Recommended action: ${(scoring.decision || "needs_review").replaceAll("_", " ")}.`
-    ].join(" ");
+    const fallbackText = draftResponse(normalized, ver).draftText;
 
     this.source = "evidence template";
     if (!this.ollamaUrl) return fallbackText;
@@ -296,8 +304,6 @@ Generate a formal chargeback contest cover letter for the following dispute case
 
 Write a concise 2-paragraph formal bank cover letter starting with "We respectfully contest dispute ${normalized.id}..." and concluding with "Recommended action: ${(scoring.decision || "needs_review").replaceAll("_", " ")}."`;
 
-
-
       const response = await fetch(`${this.ollamaUrl}/api/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -305,12 +311,10 @@ Write a concise 2-paragraph formal bank cover letter starting with "We respectfu
           model: this.model,
           prompt: `${systemPrompt}\n\n${userPrompt}`,
           stream: false,
-          options: { temperature: 0.2 }
+          options: { temperature: 0.2 },
         }),
-        signal: AbortSignal.timeout(this.timeoutMs)
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
-
-
 
       if (!response.ok) {
         return fallbackText;
@@ -333,44 +337,36 @@ Write a concise 2-paragraph formal bank cover letter starting with "We respectfu
   /**
    * Asynchronously generate full response payload.
    */
-  async generateDraft(dispute, verification = verifyEvidence(dispute), mlScoring = null) {
-    const normalized = normalizeDispute(dispute);
-    const ver = verification || verifyEvidence(normalized);
-    const scoring = mlScoring || scoreDispute(normalized);
-    const citations = [];
-    const checklist = [];
-
-    if (normalized.evidenceDocs.length) {
-      citations.push(...normalized.evidenceDocs.map((doc) => `Attached: ${doc}`));
-    }
-    if (normalized.deliveryProof) citations.push("Order was fulfilled according to merchant records");
-    if (normalized.customerAcknowledgedReceipt) citations.push("Customer acknowledgment is present in the communication trail");
-    if (normalized.termsAccepted) citations.push("Checkout terms and merchant policy were accepted");
-
-    checklist.push("Confirm dispute reason code matches the response narrative");
-    checklist.push(...ver.requiredItems.map((item) => `Include: ${item}`));
-    if (ver.missingItems.length) {
-      checklist.push(...ver.missingItems.map((item) => `Collect before submission: ${item}`));
-    }
-
-    const draftText = await this._generateNarrativeText(normalized, ver, scoring);
-
-    return {
-      source: this.source,
-      draftText,
-      citations,
-      submissionChecklist: [...new Set(checklist)]
-    };
+  async generateDraft(
+    dispute,
+    verification = verifyEvidence(dispute),
+    mlScoring = null,
+  ) {
+    const draft = draftResponse(dispute, verification);
+    const draftText = await this._generateNarrativeText(
+      dispute,
+      verification,
+      mlScoring,
+    );
+    return { ...draft, draftText, source: this.source };
   }
 
   /**
    * Asynchronously builds the evidence PDF payload, waiting for async narrative text generation.
    */
-  async _buildEvidencePdf(dispute, verification = verifyEvidence(dispute), mlScoring = null) {
+  async _buildEvidencePdf(
+    dispute,
+    verification = verifyEvidence(dispute),
+    mlScoring = null,
+  ) {
     const normalized = normalizeDispute(dispute);
     const ver = verification || verifyEvidence(normalized);
     const scoring = mlScoring || scoreDispute(normalized);
-    const narrativeText = await this._generateNarrativeText(normalized, ver, scoring);
+    const narrativeText = await this._generateNarrativeText(
+      normalized,
+      ver,
+      scoring,
+    );
 
     return {
       disputeId: normalized.id,
@@ -378,20 +374,21 @@ Write a concise 2-paragraph formal bank cover letter starting with "We respectfu
       disputeDetails: {
         amount: `${normalized.amount} ${normalized.currency}`,
         type: normalized.disputeType,
-        date: normalized.disputeDate
+        date: normalized.disputeDate,
       },
       verificationSummary: {
         completenessScore: ver.completenessScore,
         sufficient: ver.sufficient,
-        missingItems: ver.missingItems
+        missingItems: ver.missingItems,
       },
       mlScoring: {
-        winProbability: scoring.source === "FastAPI" ? scoring.winProbability : null,
+        winProbability:
+          scoring.source === "FastAPI" ? scoring.winProbability : null,
         decision: scoring.decision,
-        reasonCodes: scoring.reasonCodes
+        reasonCodes: scoring.reasonCodes,
       },
       coverLetterText: narrativeText,
-      attachments: normalized.evidenceDocs || []
+      attachments: normalized.evidenceDocs || [],
     };
   }
 }
@@ -408,38 +405,55 @@ export function draftResponse(dispute, verification = verifyEvidence(dispute)) {
   if (normalized.evidenceDocs.length) {
     citations.push(...normalized.evidenceDocs.map((doc) => `Attached: ${doc}`));
   }
-  if (normalized.deliveryProof) citations.push("Order was fulfilled according to merchant records");
-  if (normalized.customerAcknowledgedReceipt) citations.push("Customer acknowledgment is present in the communication trail");
-  if (normalized.termsAccepted) citations.push("Checkout terms and merchant policy were accepted");
+  if (normalized.deliveryProof)
+    citations.push("Order was fulfilled according to merchant records");
+  if (normalized.customerAcknowledgedReceipt)
+    citations.push(
+      "Customer acknowledgment is present in the communication trail",
+    );
+  if (normalized.termsAccepted)
+    citations.push("Checkout terms and merchant policy were accepted");
 
   checklist.push("Confirm dispute reason code matches the response narrative");
-  checklist.push(...verification.requiredItems.map((item) => `Include: ${item}`));
+  checklist.push(
+    ...verification.requiredItems.map((item) => `Include: ${item}`),
+  );
   if (verification.missingItems.length) {
-    checklist.push(...verification.missingItems.map((item) => `Collect before submission: ${item}`));
+    checklist.push(
+      ...verification.missingItems.map(
+        (item) => `Collect before submission: ${item}`,
+      ),
+    );
   }
 
-  const winProb = scoring.source === "FastAPI" && typeof scoring.winProbability === "number" ? Math.round(scoring.winProbability * 100) : null;
+  const hold =
+    normalized.refundInitiated ||
+    verification.missingItems.length > 0 ||
+    scoring.decision !== "ready_to_submit";
   const draftText = [
-    `We respectfully contest dispute ${normalized.id} for ${normalized.amount} ${normalized.currency}.`,
-    winProb !== null
-      ? `Our review indicates a ${winProb}% contest success likelihood from a synthetic model.`
-      : "This draft requires analyst verification.",
+    hold
+      ? `Please review dispute ${normalized.id} for ${normalized.amount} ${normalized.currency}.`
+      : `We respectfully contest dispute ${normalized.id} for ${normalized.amount} ${normalized.currency}.`,
     normalized.deliveryProof
-      ? `The order shows a fulfillment status of "${normalized.trackingStatus}" and supporting proof has been attached.`
-      : "We currently lack complete fulfillment proof and recommend collecting carrier or service access records before submission.",
+      ? `Merchant records show “${normalized.trackingStatus.replaceAll("_", " ")}” with supporting fulfillment evidence.`
+      : "Fulfillment proof is missing. Please obtain delivery or service access records.",
     normalized.customerAcknowledgedReceipt
-      ? "The customer communication trail includes an acknowledgment of receipt or usage."
-      : "No direct customer acknowledgment is currently attached.",
+      ? "The customer acknowledged receipt or use."
+      : "There is no direct customer acknowledgment on file.",
     normalized.refundInitiated
-      ? "A refund has already been initiated, which materially lowers the value of contesting this dispute."
-      : "No merchant refund was initiated before the dispute, preserving the economic value of contesting.",
-    `Recommended action: ${(scoring.decision || "needs_review").replaceAll("_", " ")}.`
-  ].join(" ");
+      ? "A refund was initiated. Reconcile its status before any further action."
+      : "",
+    hold
+      ? "Recommended action: hold for analyst review."
+      : "Recommended action: verify the evidence and request analyst sign-off.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return {
     draftText,
     citations,
-    submissionChecklist: [...new Set(checklist)]
+    submissionChecklist: [...new Set(checklist)],
   };
 }
 
@@ -453,16 +467,27 @@ export function evaluateDisputes(disputes) {
       actualPositive,
       predictedPositive,
       actualOutcome: dispute.outcome,
-      analystMinutesSaved: predictedPositive ? Math.max(dispute.analystReviewMinutes - 12, 0) : 6
+      analystMinutesSaved: predictedPositive
+        ? Math.max(dispute.analystReviewMinutes - 12, 0)
+        : 6,
     };
   });
 
-  const tp = labeled.filter((item) => item.actualPositive && item.predictedPositive).length;
-  const fp = labeled.filter((item) => !item.actualPositive && item.predictedPositive).length;
-  const fn = labeled.filter((item) => item.actualPositive && !item.predictedPositive).length;
+  const tp = labeled.filter(
+    (item) => item.actualPositive && item.predictedPositive,
+  ).length;
+  const fp = labeled.filter(
+    (item) => !item.actualPositive && item.predictedPositive,
+  ).length;
+  const fn = labeled.filter(
+    (item) => item.actualPositive && !item.predictedPositive,
+  ).length;
   const precision = tp + fp === 0 ? 0 : tp / (tp + fp);
   const recall = tp + fn === 0 ? 0 : tp / (tp + fn);
-  const f1 = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
+  const f1 =
+    precision + recall === 0
+      ? 0
+      : (2 * precision * recall) / (precision + recall);
 
   const evidenceAccuracy =
     labeled.filter((item) => {
@@ -479,7 +504,8 @@ export function evaluateDisputes(disputes) {
     .reduce((sum, item) => sum + Math.max(item.expectedRecovery, 0), 0);
 
   const avgAnalystTimeSaved =
-    labeled.reduce((sum, item) => sum + item.analystMinutesSaved, 0) / labeled.length;
+    labeled.reduce((sum, item) => sum + item.analystMinutesSaved, 0) /
+    labeled.length;
 
   return {
     precision: round(precision),
@@ -489,6 +515,6 @@ export function evaluateDisputes(disputes) {
     falsePositiveCost: round(falsePositiveCost),
     expectedValueRecovered: round(expectedValueRecovered),
     avgAnalystTimeSaved: round(avgAnalystTimeSaved),
-    totalDisputes: labeled.length
+    totalDisputes: labeled.length,
   };
 }
