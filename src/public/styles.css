@@ -110,7 +110,7 @@ nav a[aria-current] {
   background: #143343;
   color: var(--cyan);
 }
-nav a:nth-child(6) {
+nav a:nth-child(7) {
   border-top: 1px solid var(--line);
   margin-top: 22px;
   padding-top: 15px;
@@ -515,7 +515,7 @@ code {
     gap: 3px;
   }
   nav a,
-  nav a:nth-child(6) {
+  nav a:nth-child(7) {
     white-space: nowrap;
     margin: 0;
     padding: 10px 12px;
@@ -588,4 +588,20 @@ code {
 }
 .stack > .card + .card {
   margin-top: 0 !important;
+}
+
+nav .merchant-link {
+  color: var(--cyan);
+  border: 1px solid #285464;
+  font-size: 13px;
+  padding-inline: 10px;
+  gap: 8px;
+}
+aside {
+  overflow-y: auto;
+}
+@media (max-width: 800px) {
+  aside {
+    overflow: visible;
+  }
 }

@@ -4,10 +4,25 @@ const url = new URL(process.env.PUBLIC_API_ORIGIN);
 if (url.protocol !== "https:" || url.origin !== process.env.PUBLIC_API_ORIGIN)
   throw new Error("Provide the HTTPS API origin without a trailing slash");
 await mkdir("dist", { recursive: true });
-for (const file of ["app.js", "mark.svg", "styles.css"])
+for (const file of [
+  "app.js",
+  "mark.svg",
+  "styles.css",
+  "merchant.css",
+  "merchant.js",
+  "voice.js",
+])
   await copyFile("src/public/" + file, "dist/" + file);
-const html = await readFile("src/public/index.html", "utf8");
-await writeFile("dist/index.html", html.replace("<head>", `<head>
+for (const file of ["index.html", "merchant.html"]) {
+  const html = await readFile("src/public/" + file, "utf8");
+  await writeFile(
+    "dist/" + file,
+    html.replace(
+      "<head>",
+      `<head>
     <meta name="api-origin" content="${url.origin}">
     <meta name="referrer" content="no-referrer">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ${url.origin}; base-uri 'none'; object-src 'none'">`));
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ${url.origin}; base-uri 'none'; object-src 'none'">`,
+    ),
+  );
+}

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a101a" />
+    <title>Merchant workspace · Chargeback Sentinel</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/merchant.css" />
+    <script type="module" src="/merchant.js"></script>
+  </head>
+  <body>
+    <aside>
+      <a class="brand" href="/merchant.html"
+        ><img
+          width="36"
+          height="40"
+          src="/mark.svg"
+          alt=""
+        />Chargeback<br />Sentinel</a
+      >
+      <div class="eyebrow">Merchant workspace</div>
+      <div id="identity"></div>
+      <nav aria-label="Merchant">
+        <a href="#overview">Overview</a>
+        <a href="#transactions">Transactions</a>
+        <a href="#chargebacks">Chargebacks</a>
+        <a href="#case">Resolution center</a>
+        <a href="#tom">Ask Tom</a>
+      </nav>
+      <footer>
+        <a id="return" href="/">← Analyst console</a
+        ><small id="boundary">Read-only workspace</small>
+      </footer>
+    </aside>
+    <main>
+      <header>
+        <span id="crumb">Merchant workspace</span>
+        <div class="actions">
+          <a class="back" href="/">Analyst console</a><span id="source"></span
+          ><button id="refresh" hidden>Refresh</button
+          ><button id="logout" hidden>Sign out</button>
+        </div>
+      </header>
+      <div class="layout">
+        <section id="content" tabindex="-1">
+          <p role="status">
+            Connecting to the workspace… A cold start may take a minute.
+          </p>
+        </section>
+        <section id="tom" hidden aria-label="Tom assistant">
+          <div class="tomhead">
+            <div class="orb" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><i></i>
+            </div>
+            <div>
+              <h2>Tom</h2>
+              <small>AI dispute assistant</small>
+            </div>
+            <button id="voice">Talk live</button>
+          </div>
+          <button id="context" aria-label="Open selected payment"></button>
+          <div
+            id="messages"
+            role="log"
+            aria-label="Conversation"
+            aria-live="polite"
+          ></div>
+          <div id="voicebar" hidden>
+            <div class="spread">
+              <span id="voiceState" role="status"></span
+              ><button id="interrupt" hidden>Interrupt</button
+              ><button id="end">End call</button>
+            </div>
+            <small id="heard"></small>
+          </div>
+          <div id="questions"></div>
+          <form id="ask">
+            <label for="message" class="hidden-label">Ask Tom</label
+            ><textarea
+              id="message"
+              rows="2"
+              maxlength="500"
+              placeholder="Ask about this payment…"
+              required
+            ></textarea
+            ><button class="primary" type="submit" aria-label="Send message">
+              ↑
+            </button>
+          </form>
+          <div class="footnote">
+            <small>Keep card details and secrets out of chat.</small
+            ><button class="link" id="clearChat">Clear</button>
+          </div>
+        </section>
+      </div>
+    </main>
+    <dialog id="consent" aria-labelledby="consentTitle">
+      <h2 id="consentTitle">Talk live with Tom</h2>
+      <p>
+        Tom is an AI assistant. Speak one question at a time. He can explain
+        this payment but cannot submit a claim or release funds.
+      </p>
+      <p>
+        Your browser may send speech to its voice service. Transcribed questions
+        go to Sentinel. Use a private space and never speak card details or
+        credentials.
+      </p>
+      <div class="actions">
+        <button class="primary" id="startBrowser">Start browser voice</button
+        ><button id="cancelVoice">Cancel</button>
+      </div>
+      <div id="rtc" hidden>
+        <p>
+          OpenAI Realtime sends audio and a limited case summary to OpenAI. Your
+          organization has enabled this paid option.
+        </p>
+        <button id="startRtc">Start OpenAI Realtime</button>
+      </div>
+    </dialog>
+  </body>
+</html>

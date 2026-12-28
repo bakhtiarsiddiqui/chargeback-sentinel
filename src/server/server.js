@@ -1,4 +1,4 @@
-import {merchantRouter} from "./merchant.js";
+import { merchantRouter } from "./merchant.js";
 import express from "express";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
@@ -181,9 +181,9 @@ app.use((req, res, next) => {
     return res.status(415).json({ error: "JSON required" });
   next();
 });
-app.use("/api/merchant/voice", express.json({limit:"32kb", inflate:false}));
+app.use("/api/merchant/voice", express.json({ limit: "32kb", inflate: false }));
 app.use(express.json({ limit: "8kb", inflate: false }));
-app.use("/api/merchant",merchantRouter());
+app.use("/api/merchant", merchantRouter());
 for (const [path, handler] of Object.entries({
   "/score-dispute": scoreDispute,
   "/verify-evidence": verifyEvidence,
@@ -216,12 +216,9 @@ app.post(
 app.use((_req, res) => res.status(404).json({ error: "Unknown route" }));
 app.use((err, _req, res, _next) => {
   const code = [400, 413, 415].includes(err.status) ? err.status : 500;
-  res
-    .status(code)
-    .json({
-      error:
-        code === 500 ? "Unable to complete request" : "Invalid request body",
-    });
+  res.status(code).json({
+    error: code === 500 ? "Unable to complete request" : "Invalid request body",
+  });
 });
 
 const server = app.listen(

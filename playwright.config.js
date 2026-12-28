@@ -2,6 +2,8 @@ import { defineConfig } from "@playwright/test";
 
 const baseURL = process.env.DEMO_URL || "http://127.0.0.1:3317";
 const ml = "http://127.0.0.1:8317";
+// The private merchant test mounts the Express router in the Playwright worker.
+if (!process.env.DEMO_URL) process.env.ML_SERVICE_URL = ml;
 export default defineConfig({
   testDir: "./tests/e2e",
   workers: 1,

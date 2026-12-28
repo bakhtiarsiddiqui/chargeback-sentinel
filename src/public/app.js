@@ -103,6 +103,10 @@ $("#refresh").innerHTML = icon("refresh");
 $("nav").innerHTML = Object.entries(pages)
   .map(([k, v]) => `<a href="#${k}">${icon(k)}${v}</a>`)
   .join("");
+$("nav").insertAdjacentHTML(
+  "afterbegin",
+  '<a class="merchant-link" href="/merchant.html"><span aria-hidden="true">◈</span> Merchant workspace</a>',
+);
 async function api(path, data) {
   const res = await fetch(
     new URL(
@@ -313,7 +317,7 @@ function caseView(view) {
   const d = current(),
     r = runs.get(selected),
     busy = pending.has(selected);
-  const buttons = `<select aria-label="Selected dispute" id="pick">${cases.map((x) => `<option ${x.id === selected ? "selected" : ""} value="${x.id}">${x.id} · ${esc(x.merchantName)}</option>`).join("")}</select>
+  const buttons = `<a class="button" href="/merchant.html?store=${d.id}#tom">Ask Tom</a><select aria-label="Selected dispute" id="pick">${cases.map((x) => `<option ${x.id === selected ? "selected" : ""} value="${x.id}">${x.id} · ${esc(x.merchantName)}</option>`).join("")}</select>
   <button class="primary" id="run" ${busy ? "disabled" : ""}>${icon("run")} ${busy ? "Analyzing…" : "Run AI Analysis"}</button>`;
   const heading = title(
     esc(d.merchantName) + " · " + money(d.amount),
