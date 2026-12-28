@@ -17,7 +17,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import joblib
+from sklearn.calibration import calibration_curve
 from sklearn.metrics import (
+    brier_score_loss,
     confusion_matrix,
     f1_score,
     precision_score,
@@ -30,15 +32,6 @@ if str(ml_dir) not in sys.path:
     sys.path.insert(0, str(ml_dir))
 
 from features import LABEL_ORDER, edge_case_mask, load_csv, matrix_and_labels  # noqa: E402
-try:
-    from .score_dispute import StringLabelXGBClassifier  # noqa: F401
-except ImportError:
-    from score_dispute import StringLabelXGBClassifier  # noqa: F401
-
-main_mod = sys.modules.get("__main__")
-if main_mod:
-    setattr(main_mod, "StringLabelXGBClassifier", StringLabelXGBClassifier)
-
 # ─── Schema version constant ──────────────────────────────────────────────────
 SCHEMA_VERSION = "1.0"
 
@@ -102,6 +95,7 @@ def _validate(
 def build_evaluation(
     model_path: Optional[Path] = None,
     test_path: Optional[Path] = None,
+    bundle: Optional[dict] = None,
 ) -> Dict[str, Any]:
     """
     Build and validate the full versioned evaluation payload.
@@ -113,7 +107,7 @@ def build_evaluation(
     test_path = Path(test_path) if test_path else DEFAULT_TEST_PATH
 
     # ── Unavailable state if artifacts are missing ────────────────────────────
-    if not model_path.exists() or not test_path.exists():
+    if (bundle is None and not model_path.exists()) or not test_path.exists():
         return {
             "schemaVersion": SCHEMA_VERSION,
             "evaluation": {
@@ -123,7 +117,7 @@ def build_evaluation(
         }
 
     # ── Load model + test data ────────────────────────────────────────────────
-    bundle = joblib.load(model_path)
+    bundle = bundle if bundle is not None else joblib.load(model_path)
     records = load_csv(test_path)
     total_samples = len(records)
 
@@ -134,7 +128,7 @@ def build_evaluation(
                 "status": "unavailable",
                 "reason": "Test dataset is empty — no samples to evaluate.",
                 "dataset": {
-                    "path": str(test_path),
+                    "path": test_path.name,
                     "totalSamples": 0,
                     "edgeCaseSamples": 0,
                 },
@@ -219,8 +213,8 @@ def build_evaluation(
             win_p = float(prob[won_idx]) if won_available and won_idx is not None else 0.0
             sample_errors.append({
                 "disputeId": str(rec.get("dispute_id", "CB-UNKNOWN")),
-                "merchant": str(rec.get("merchant_name", "Merchant Partner")),
-                "disputeType": str(rec.get("dispute_type", "product_not_received")),
+                "merchant": rec.get("merchant_name"),
+                "disputeType": rec.get("dispute_type"),
                 "amount": float(rec.get("txn_amount", 0)),
                 "actualOutcome": a,
                 "predictedOutcome": p,
@@ -240,7 +234,7 @@ def build_evaluation(
         probability_analysis: Dict[str, Any] = {
             "available": True,
             "targetClass": "won",
-            "targetClassNote": "winProbability represents P(class='won') from the Logistic Regression model.",
+            "targetClassNote": "winProbability represents P(class='won') from the calibrated XGBoost ensemble.",
             "minWinProb": round(min(win_probs_list), 4),
             "maxWinProb": round(max(win_probs_list), 4),
             "scoreBands": bands,
@@ -251,10 +245,23 @@ def build_evaluation(
             "reason": "Model does not expose a 'won' class probability.",
         }
 
-    # ── ROC / PR / Calibration: not computed in this evaluation setup ─────────
+    # ── ROC / PR: not computed in this evaluation setup ─────────
     roc = {"available": False, "reason": "Multi-class ROC-AUC curve not computed in this evaluation setup.", "auc": None, "curve": []}
     precision_recall_curve = {"available": False, "reason": "Multi-class PR curve not computed in this evaluation setup.", "auc": None, "curve": []}
-    calibration = {"available": False, "reason": "Calibration curve not computed in this evaluation setup.", "curve": []}
+    calibration = {"available": False, "curve": []}
+    if won_available:
+        observed = [int(label == "won") for label in actual]
+        fraction, mean = calibration_curve(observed, win_probs_list, n_bins=10)
+        calibration = {
+            "available": True,
+            "targetClass": "won",
+            "brier": round(float(brier_score_loss(observed, win_probs_list)), 5),
+            "curve": [{"predicted": round(float(x), 4), "observed": round(float(y), 4)}
+                      for x, y in zip(mean, fraction)],
+        }
+    nonrefund = [(a, p) for a, p, x in zip(actual, predicted, features_mat)
+                 if not x[feature_names.index("refund_issued")]]
+    nonrefund_f1 = float(f1_score(*zip(*nonrefund), average="weighted")) if nonrefund else None
 
     # ── Internal consistency validation ───────────────────────────────────────
     _validate(label_order, cm_matrix, total_samples, correct, incorrect, per_class_metrics)
@@ -273,15 +280,16 @@ def build_evaluation(
             "status": "success",
 
             "dataset": {
-                "path": str(test_path),
+                "path": test_path.name,
                 "totalSamples": total_samples,
                 "edgeCaseSamples": edge_count,
                 "classDistribution": {label: actual.count(label) for label in label_order},
             },
 
             "model": {
-                "type": "LogisticRegression (scikit-learn)",
-                "pipeline": "StandardScaler → balanced LogisticRegression",
+                "type": "Calibrated XGBoost",
+                "pipeline": f"5-fold {model.named_steps['classifier'].method} calibration of scaled XGBoost",
+                "version": bundle.get("version"),
                 "featureNames": feature_names,
                 "labelOrder": label_order,
                 "classes": classes,
@@ -306,6 +314,7 @@ def build_evaluation(
             },
 
             "errorAnalysis": {
+                "nonRefund": {"count": len(nonrefund), "f1": nonrefund_f1},
                 "falsePositives": {
                     "description": "Cases predicted 'won' but actual outcome was 'lost'",
                     "count": fp_count,

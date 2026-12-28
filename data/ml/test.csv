@@ -469,7 +469,7 @@ FD-19158,11662,INR,2026-06-22T15:37:55,2026-07-02,AE,AE,true,1,true,true,0,true,
 FD-22573,3647,INR,2026-01-28T19:57:09,2026-03-04,IN,IN,true,2,true,true,7,false,true,4,false,false,false,lost
 FD-01583,13588,INR,2026-06-09T00:43:29,2026-06-23,GB,SG,true,5,true,true,10,false,true,3,false,false,false,won
 FD-34571,11893,INR,2026-06-12T21:25:22,2026-06-22,IN,IN,true,4,true,false,10,false,false,1,false,false,false,lost
-FD-00341,14726,INR,2026-02-11T00:38:08,2026-03-06,IN,IN,true,2,true,true,0,true,true,2,true,false,false,won
+FD-19135,8706,INR,2026-02-15T21:21:46,2026-04-01,IN,IN,false,9,true,true,20,false,true,1,true,false,false,won
 FD-18960,12015,INR,2026-07-24T21:56:14,2026-08-02,AE,AE,true,0,true,true,0,true,true,1,true,false,false,won
 FD-09659,6397,INR,2026-02-25T15:34:55,2026-03-28,IN,IN,true,2,true,true,0,true,true,2,true,false,false,won
 FD-35684,9836,INR,2026-05-27T16:07:07,2026-06-14,IN,IN,true,4,false,true,13,false,true,3,true,true,false,not_contested
@@ -1308,7 +1308,7 @@ FD-47068,2143,INR,2026-01-03T14:54:49,2026-01-10,IN,IN,false,6,true,true,13,fals
 FD-15582,13941,INR,2026-04-12T21:15:11,2026-04-26,AE,IN,true,6,true,true,13,false,false,2,false,false,false,lost
 FD-49876,10022,INR,2026-04-08T09:05:22,2026-05-14,US,US,true,2,true,true,0,true,true,1,true,false,false,won
 FD-14958,5727,INR,2026-03-07T05:17:52,2026-04-02,GB,GB,true,7,true,false,16,false,true,3,false,false,false,lost
-FD-28435,11654,INR,2026-07-14T15:33:06,2026-07-29,IN,IN,true,0,true,true,0,true,false,2,true,false,false,won
+FD-47983,952,INR,2026-02-04T03:22:37,2026-03-18,US,US,true,0,true,true,0,true,true,1,true,false,false,won
 FD-44306,13728,INR,2026-01-11T13:42:21,2026-02-11,IN,IN,true,0,true,true,0,true,false,3,true,false,false,lost
 FD-49760,10564,INR,2026-05-06T04:20:29,2026-06-06,IN,IN,true,0,true,true,0,true,true,4,true,false,false,lost
 FD-04530,8590,INR,2026-07-23T10:51:46,2026-09-02,IN,IN,true,8,true,false,19,false,true,4,false,true,false,not_contested
@@ -3129,7 +3129,7 @@ FD-05161,8212,INR,2026-05-25T09:38:34,2026-06-30,US,IN,true,1,true,true,5,false,
 FD-29277,2708,INR,2026-06-22T23:01:15,2026-07-11,IN,IN,true,2,true,true,1,false,false,2,false,false,false,lost
 FD-14217,13549,INR,2026-03-23T01:35:45,2026-05-05,IN,IN,true,2,true,false,0,true,true,0,true,false,false,lost
 FD-05355,9716,INR,2026-02-20T22:30:56,2026-04-03,IN,IN,true,10,true,true,14,false,true,2,true,false,false,won
-FD-19702,12196,INR,2026-04-03T09:56:50,2026-04-29,AE,AE,true,1,true,true,0,true,true,5,true,false,false,won
+FD-28336,5044,INR,2026-05-18T20:56:15,2026-06-06,IN,IN,true,8,true,true,13,false,false,0,true,false,false,won
 FD-23178,6516,INR,2026-06-08T14:35:55,2026-07-17,GB,GB,true,2,true,true,3,false,true,1,false,false,false,lost
 FD-22659,8161,INR,2026-02-02T11:43:16,2026-03-02,IN,IN,true,1,true,false,0,true,true,3,true,false,false,lost
 FD-00892,7679,INR,2026-06-13T20:42:45,2026-06-30,IN,IN,true,1,false,true,0,true,true,0,true,false,false,lost
