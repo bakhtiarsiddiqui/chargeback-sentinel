@@ -1,0 +1,5 @@
+# Deployment design
+
+Use a single free Render web service in Singapore for the Node API and loopback-only FastAPI. Both processes run in one Docker image so there is one cold start and no unauthenticated public Python scoring port. Render [free compute](https://render.com/docs/free) is shared across the workspace and sleeps after 15 idle minutes. Allow a minute to wake. This is a demonstration with a 512 MB budget and no uptime guarantee. The trade-off is coupled scaling and restart. The model is trained from the checked-in synthetic train split during build. The image checks readiness and evaluation before release.
+
+Deploy Dockerfile from feat/razorpay-ai-builders-production with automatic deployment disabled. Render sets PORT. The container binds Express to all interfaces and Python to loopback. Check /ready. No credentials, disks, payment network or database required. Express serves the same UI for same-origin fallback. Prefer a Vercel static deployment of src/public with the approved API origin. Keep the previous verified release for rollback.
