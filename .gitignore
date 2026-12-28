@@ -62,3 +62,7 @@ Thumbs.db
 secrets/
 secrets.*
 credentials.json
+
+test-results/
+playwright-report/
+.vercel/

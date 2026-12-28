@@ -29,18 +29,20 @@ test("mlAdapter transforms dispute record into valid snake_case ML feature paylo
   assert.equal(features.txn_amount, sampleDispute.amount);
   assert.equal(features.device_id_match, Boolean(sampleDispute.deviceFingerprintMatch));
   assert.equal(features.three_ds_authenticated, Boolean(sampleDispute.threeDsAuthenticated));
-  assert.equal(features.completeness_score, 0.95);
+  assert.equal(features.completeness_score, undefined);
 });
 
-test("OrchestratorAgent executes 4-agent pipeline with graceful fallback if ML service offline", async () => {
-  const result = await runCasePipeline(disputes[0], { mode: "assistive" });
+test("OrchestratorAgent executes 4-agent pipeline and review if ML service offline", async () => {
+  const result = await runCasePipeline(disputes[0], { request: async () => { throw new Error("private details"); } });
 
   assert.equal(result.caseId, disputes[0].id);
-  assert.equal(result.auditTrail.length, 4);
+  assert.equal(result.auditTrail.length, 5);
   assert.equal(result.transactionRisk.agent, "TransactionRiskAgent");
   assert.equal(result.evidence.sufficient, true);
   assert.equal(result.mlScoring.agent, "DisputeWinProbabilityAgent");
-  assert.ok(result.mlScoring.winProbability >= 0 && result.mlScoring.winProbability <= 1);
+  assert.equal(result.mlScoring.winProbability, null);
+  assert.ok(!JSON.stringify(result).includes("private details"));
+  assert.equal(result.status, "partial");
   assert.ok(result.draft.draftText.includes("We respectfully contest dispute"));
 });
 
@@ -49,4 +51,22 @@ test("OrchestratorAgent sets requiresHumanApproval for high value disputes in as
   const result = await runCasePipeline(highValueDispute, { mode: "assistive" });
 
   assert.equal(result.requiresHumanApproval, true);
+});
+
+test("mode cannot bypass review, and malformed predictions fail closed", async () => {
+  for (const winProbability of [null, "0.75", NaN, 1.1, -1, 0.9]) {
+    const result = await runCasePipeline(disputes[1], {mode:"auto",
+      request: async () => ({modelType:"Calibrated XGBoost", version:"xgb-v1-sigmoid", winProbability})});
+    assert.equal(result.requiresHumanApproval, true);
+    assert.equal(result.mlScoring.winProbability, winProbability === 0.9 ? 0.9 : null);
+    assert.ok(result.auditTrail.every(e => e.caseId === result.caseId && e.runId === result.runId && e.timestamp));
+  }
+});
+
+test("review thresholds are inclusive for amount and exclusive for probability", async () => {
+  for (const [amount, probability, expected] of [[4999,0.6,false],[5000,0.6,true],[4999,0.59,true]]) {
+    const r = await runCasePipeline({...disputes[0],amount}, {request: async () =>
+      ({winProbability:probability,modelType:"Calibrated XGBoost",version:"xgb-v1-sigmoid"})});
+    assert.equal(r.requiresHumanApproval, expected);
+  }
 });

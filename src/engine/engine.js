@@ -188,6 +188,7 @@ export function scoreDispute(dispute) {
   score += evidence.completenessScore * 0.12;
 
   const contestCost = round(150 + normalized.analystReviewMinutes * 8);
+  score = round(Math.min(Math.max(score, 0.05), 0.98));
   const recoveryValue = normalized.amount * score;
   const expectedRecovery = round(recoveryValue - contestCost);
 
@@ -200,7 +201,8 @@ export function scoreDispute(dispute) {
 
   return {
     disputeId: normalized.id,
-    winProbability: round(Math.min(Math.max(score, 0.05), 0.98)),
+    source: "heuristic",
+    winProbability: score,
     expectedRecovery,
     contestCost,
     decision,
@@ -209,11 +211,11 @@ export function scoreDispute(dispute) {
   };
 }
 
-const OLLAMA_URL = process.env.OLLAMA_URL || "http://127.0.0.1:11434";
+const OLLAMA_URL = process.env.OLLAMA_URL;
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || "llama3";
 
 /**
- * Specialized agent responsible for drafting legal-grade merchant defense narratives.
+ * Specialized agent responsible for drafting analyst-reviewed merchant defense narratives.
  * Connects to a local Ollama LLM instance ('llama3' or 'mistral') or LangChain Express service.
  * Includes graceful, zero-downtime fallback to deterministic templates if offline or timing out.
  */
@@ -236,14 +238,14 @@ export class ResponseNarrativeAgent {
     const normalized = normalizeDispute(dispute);
     const ver = evidence || verifyEvidence(normalized);
     const scoring = mlScoring || scoreDispute(normalized);
-    const winProb = typeof scoring.winProbability === "number" ? Math.round(scoring.winProbability * 100) : null;
+    const winProb = scoring.source === "FastAPI" && typeof scoring.winProbability === "number" ? Math.round(scoring.winProbability * 100) : null;
 
     // ── Deterministic Fallback Template ──────────────────────────────────────
     const fallbackText = [
       `We respectfully contest dispute ${normalized.id} for ${normalized.amount} ${normalized.currency}.`,
       winProb !== null
-        ? `Our review indicates a ${winProb}% contest success likelihood based on merchant-side fulfillment and customer evidence.`
-        : "Our review indicates contest success likelihood is being evaluated based on merchant-side fulfillment and customer evidence.",
+        ? `Our review indicates a ${winProb}% contest success likelihood from a synthetic model.`
+        : "This draft requires analyst verification.",
       normalized.deliveryProof
         ? `The order shows a fulfillment status of "${normalized.trackingStatus}" and supporting proof has been attached.`
         : "We currently lack complete fulfillment proof and recommend collecting carrier or service access records before submission.",
@@ -256,12 +258,14 @@ export class ResponseNarrativeAgent {
       `Recommended action: ${(scoring.decision || "needs_review").replaceAll("_", " ")}.`
     ].join(" ");
 
+    this.source = "evidence template";
+    if (!this.ollamaUrl) return fallbackText;
     // ── Attempt Local LLM Call (Ollama / LangChain Express) ──────────────────
     try {
       const systemPrompt = `You are a Fintech Chargeback Disputes Specialist representing merchant partners before card issuers (Visa, Mastercard, RuPay, Amex).
 Your objective is to generate a highly professional, authoritative, and formal dispute cover letter contesting an invalid chargeback.
 Incorporate exact transaction variables, evidence completeness metrics, and specific security authentication flags (3DS 2.0, CVV, AVS, IP match, Device match).
-Do NOT fabricate non-existent transaction facts. Keep the response concise, assertive, and legal-grade.`;
+Do NOT fabricate non-existent transaction facts. Keep the response concise, assertive, and analyst-reviewed.`;
 
       const userPrompt = `
 Generate a formal chargeback contest cover letter for the following dispute case:
@@ -292,8 +296,7 @@ Generate a formal chargeback contest cover letter for the following dispute case
 
 Write a concise 2-paragraph formal bank cover letter starting with "We respectfully contest dispute ${normalized.id}..." and concluding with "Recommended action: ${(scoring.decision || "needs_review").replaceAll("_", " ")}."`;
 
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
 
       const response = await fetch(`${this.ollamaUrl}/api/generate`, {
         method: "POST",
@@ -304,10 +307,10 @@ Write a concise 2-paragraph formal bank cover letter starting with "We respectfu
           stream: false,
           options: { temperature: 0.2 }
         }),
-        signal: controller.signal
+        signal: AbortSignal.timeout(this.timeoutMs)
       });
 
-      clearTimeout(timer);
+
 
       if (!response.ok) {
         return fallbackText;
@@ -317,6 +320,7 @@ Write a concise 2-paragraph formal bank cover letter starting with "We respectfu
       const llmText = (data.response || data.message?.content || "").trim();
 
       if (llmText && llmText.length > 30) {
+        this.source = "Ollama";
         return llmText;
       }
     } catch {
@@ -352,6 +356,7 @@ Write a concise 2-paragraph formal bank cover letter starting with "We respectfu
     const draftText = await this._generateNarrativeText(normalized, ver, scoring);
 
     return {
+      source: this.source,
       draftText,
       citations,
       submissionChecklist: [...new Set(checklist)]
@@ -381,7 +386,7 @@ Write a concise 2-paragraph formal bank cover letter starting with "We respectfu
         missingItems: ver.missingItems
       },
       mlScoring: {
-        winProbability: scoring.winProbability,
+        winProbability: scoring.source === "FastAPI" ? scoring.winProbability : null,
         decision: scoring.decision,
         reasonCodes: scoring.reasonCodes
       },
@@ -413,12 +418,12 @@ export function draftResponse(dispute, verification = verifyEvidence(dispute)) {
     checklist.push(...verification.missingItems.map((item) => `Collect before submission: ${item}`));
   }
 
-  const winProb = typeof scoring.winProbability === "number" ? Math.round(scoring.winProbability * 100) : null;
+  const winProb = scoring.source === "FastAPI" && typeof scoring.winProbability === "number" ? Math.round(scoring.winProbability * 100) : null;
   const draftText = [
     `We respectfully contest dispute ${normalized.id} for ${normalized.amount} ${normalized.currency}.`,
     winProb !== null
-      ? `Our review indicates a ${winProb}% contest success likelihood based on merchant-side fulfillment and customer evidence.`
-      : "Our review indicates contest success likelihood is being evaluated based on merchant-side fulfillment and customer evidence.",
+      ? `Our review indicates a ${winProb}% contest success likelihood from a synthetic model.`
+      : "This draft requires analyst verification.",
     normalized.deliveryProof
       ? `The order shows a fulfillment status of "${normalized.trackingStatus}" and supporting proof has been attached.`
       : "We currently lack complete fulfillment proof and recommend collecting carrier or service access records before submission.",

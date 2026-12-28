@@ -17,12 +17,12 @@ export function assessTransactionRisk(txn) {
   const threeDs = Boolean(txn.threeDsAuthenticated || txn.three_ds_authenticated);
   const ipMatch = Boolean(txn.ipCountryMatch || txn.ip_country_matches_billing_country);
   const deviceMatch = Boolean(txn.deviceFingerprintMatch || txn.device_id_match);
-  const historyCount = Number(txn.customerTxnHistoryCount || txn.customer_txn_history_count || (txn.previousDisputesByCustomer === 0 ? 0 : 1));
+  const historyCount = Number(txn.customerTxnHistoryCount ?? txn.customer_txn_history_count ?? (txn.previousDisputesByCustomer === 0 ? 0 : 1));
   const isFirstTime = txn.isFirstTimeCustomer !== undefined ? Boolean(txn.isFirstTimeCustomer) : historyCount === 0;
 
   if (amount >= 5000 && !threeDs) {
     riskScore += 0.35;
-    flags.push("High-value transaction without 2FA/3DS (RBI >₹5,000 threshold requirement)");
+    flags.push("High-value transaction without 2FA/3DS");
   }
 
   if (!ipMatch) {
