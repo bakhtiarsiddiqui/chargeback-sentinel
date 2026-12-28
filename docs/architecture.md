@@ -1,71 +1,15 @@
-# System Architecture
+# Chargeback Sentinel architecture
 
-## Overview
-Chargeback Sentinel is a multi-agent orchestration platform that coordinates pre-transaction risk assessment, evidence verification, live ML win-probability inference, and defense narrative generation through an audit-logged `OrchestratorAgent`.
+The static console requests an immutable case from Express. Each analysis is a read-only POST. All server-side facts come from data/disputes.json. Express calls a private FastAPI process on loopback. No browser has direct access to the artifact or the Python scoring port.
 
-```mermaid
-sequenceDiagram
-    participant UI as Analyst Dashboard
-    participant API as Express API (:3000)
-    participant ORC as OrchestratorAgent
-    participant TRA as TransactionRiskAgent
-    participant EVA as EvidenceVerificationAgent
-    participant ML as DisputeWinProbabilityAgent
-    participant PY as FastAPI ML Service (:8000)
-    participant RNA as ResponseNarrativeAgent
+| Stage | Inputs and implementation | Output and limits |
+| --- | --- | --- |
+| TransactionRiskAgent | Amount, history, 3DS, device and geography. Deterministic thresholds. | Rule score, suggested action and flags. No authorization occurs. |
+| EvidenceVerificationAgent | Reason-specific checklist against case flags. | Presence, missing items and completeness. Cannot authenticate actual files. Any gap triggers review even when the historic sufficiency threshold passes. |
+| DisputeWinProbabilityAgent | ML adapter maps known facts to FastAPI. Python computes country match and authentication completeness. | Calibrated probability for the fitted won class. Timeout, failed validation, incompatible model or offline service yield null, partial status and mandatory review. |
+| ResponseNarrativeAgent | Evidence template and observed facts. Local development can opt into Ollama via OLLAMA_URL and OLLAMA_MODEL. | Draft, citations and checklist. Local generation falls back to the labeled template on failure. No external AI in the public demo. |
+| HumanReview | Amount ≥ ₹5,000, rule risk ≥ 0.30, missing required evidence, refund, unavailable ML or probability below 0.60. | Any trigger sets requiresHumanApproval. Callers cannot override this policy. No case is automatically submitted. |
 
-    UI->>API: POST /api/case/process
-    API->>ORC: runCasePipeline(dispute)
-    ORC->>TRA: assessTransactionRisk(txn)
-    TRA-->>ORC: riskScore, decision, flags
-    ORC->>EVA: verifyEvidence(dispute)
-    EVA-->>ORC: completenessScore, missingItems
-    ORC->>ML: toMlFeatures + HTTP POST /score
-    ML->>PY: POST /score (snake_case features)
-    alt ML service online
-        PY-->>ML: winProbability, modelType
-    else ML service offline
-        ML-->>ORC: Heuristic fallback scoring
-    end
-    ORC->>RNA: draftResponse(dispute, evidence)
-    RNA-->>ORC: draftText, citations, checklist
-    ORC-->>API: auditTrail, requiresHumanApproval
-    API-->>UI: Multi-agent pipeline result
-```
+OrchestratorAgent attaches case ID, run ID, component, timestamp, duration, result summary and status to each stage. Invalid input fails before analysis. Unexpected server errors return a generic failure. The browser holds the latest run per case and appends at most one review event per run. Re-analysis replaces that run. No durable records, bank integration, LLM autonomy or regulatory validation are implied.
 
-## Agent Responsibilities
-
-| Agent | Role | Implementation |
-| :--- | :--- | :--- |
-| **TransactionRiskAgent** | Pre-transaction risk flags (₹5,000+ without 3DS, IP mismatch, device fingerprint, first-time high-ticket) | `src/engine/transactionRiskAgent.js` |
-| **EvidenceVerificationAgent** | Deterministic evidence completeness and risk flag checker | `src/engine/engine.js` |
-| **DisputeWinProbabilityAgent** | Live scikit-learn win probability via FastAPI microservice with heuristic fallback | `src/ml/service.py` + `src/engine/mlAdapter.js` |
-| **ResponseNarrativeAgent** | Merchant defense narrative and submission checklist generator | `src/engine/engine.js` |
-| **OrchestratorAgent** | Coordinates all agents, appends audit trail, enforces assistive governance | `src/engine/orchestrator.js` |
-
-## Core Subsystems
-
-1. **Node.js Express API Server (`src/server/server.js`)**:
-   - Manages dispute queue ingestion, REST endpoint orchestration, and serving the analyst web dashboard.
-   - Exposes `POST /api/case/process` to trigger the full multi-agent pipeline.
-
-2. **Orchestrator & Domain Agents (`src/engine/`)**:
-   - `orchestrator.js` sequences all four agents and evaluates `requiresHumanApproval` for assistive governance mode.
-   - `transactionRiskAgent.js` applies transparent pre-transaction rule thresholds.
-   - `mlAdapter.js` bridges camelCase dispute schemas to the Python ML service snake_case schema.
-
-3. **Python ML Microservice (`src/ml/service.py`)**:
-   - FastAPI service on port `8000` serving `POST /score` and `GET /health`.
-   - Wraps the trained `model.pkl` Logistic Regression artifact from `score_dispute.py`.
-   - If unreachable, the orchestrator falls back to the JS heuristic scorer without crashing.
-
-4. **Analyst Web Dashboard (`src/public/`)**:
-   - Priority queue with win probability badges, multi-agent audit timeline, and human-approval banners for high-value or low-confidence cases.
-
-## Assistive Governance Mode
-
-Cases are flagged with `requiresHumanApproval: true` when:
-- Transaction amount is **≥ ₹5,000**, or
-- ML win probability is **< 60%**
-
-This enforces human-in-the-loop oversight for high-stakes dispute decisions.
+Concurrent identical analyses share an in-flight promise. Automatic retries are disabled. The upstream deadline is six seconds, optional local drafting three seconds and browser analysis sixteen seconds. The queue allows 90 seconds for cold starts. A manual refresh rechecks health. The public interface supports a static frontend or the identical assets served from Express.

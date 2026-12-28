@@ -2,7 +2,7 @@
 """
 Chargeback Sentinel – Calibrated XGBoost Model Trainer & Scorer (src/ml/score_dispute.py)
 ---------------------------------------------------------------------------------------
-Trains a production-grade Calibrated XGBoost Classifier for dispute win-probability scoring.
+Trains a synthetic-data Calibrated XGBoost Classifier for dispute win-probability scoring.
 
 Key Requirements:
   1. Input Schema: 13 snake_case features (FEATURE_NAMES).

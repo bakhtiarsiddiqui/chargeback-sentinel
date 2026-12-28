@@ -1,0 +1,13 @@
+// Copy only browser assets. The sole deployment input is a public HTTPS origin.
+import { mkdir, readFile, copyFile, writeFile } from "node:fs/promises";
+const url = new URL(process.env.PUBLIC_API_ORIGIN);
+if (url.protocol !== "https:" || url.origin !== process.env.PUBLIC_API_ORIGIN)
+  throw new Error("Provide the HTTPS API origin without a trailing slash");
+await mkdir("dist", { recursive: true });
+for (const file of ["app.js", "mark.svg", "styles.css"])
+  await copyFile("src/public/" + file, "dist/" + file);
+const html = await readFile("src/public/index.html", "utf8");
+await writeFile("dist/index.html", html.replace("<head>", `<head>
+    <meta name="api-origin" content="${url.origin}">
+    <meta name="referrer" content="no-referrer">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ${url.origin}; base-uri 'none'; object-src 'none'">`));
