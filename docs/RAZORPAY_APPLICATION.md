@@ -8,4 +8,6 @@ The best example is CB-1001. The evidence checklist is complete and the model es
 
 I built the workflow around Express, FastAPI and a five-fold calibrated XGBoost classifier. The API keeps deterministic risk rules separate from predictions, fails safely if scoring is unavailable and restricts the public demo to synthetic cases. The evaluation makes a dataset shortcut visible by reporting weighted F1 both with and without refunded cases.
 
+[The merchant workspace](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html) connects individual payments to dispute reasons and evidence. Tom answers questions using an English intent model and selected case facts. Merchants can request a weekly or monthly summary by voice, then open chat to inspect the same figures.
+
 All results describe synthetic data. The system has no live payment connection. [Verification details](RAZORPAY_VERIFICATION_REPORT.md) · [Demo guide](RAZORPAY_DEMO_GUIDE.md)

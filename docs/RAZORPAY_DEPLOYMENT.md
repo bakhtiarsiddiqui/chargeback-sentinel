@@ -8,10 +8,10 @@ Deploy Dockerfile from feat/razorpay-ai-builders-production with automatic deplo
 
 - [Vercel frontend](https://chargeback-sentinel-bakhtiar.vercel.app) on the Hobby workspace. No registration.
 - [Render same-origin application](https://chargeback-sentinel-bakhtiar.onrender.com), [Express liveness](https://chargeback-sentinel-bakhtiar.onrender.com/health), [FastAPI readiness through Express](https://chargeback-sentinel-bakhtiar.onrender.com/ready) and [model report](https://chargeback-sentinel-bakhtiar.onrender.com/api/model/evaluation).
-- Source commit 65f4d1e3eb0c60023df7d7b6746b51d09a7af87b. Both backends use the root Dockerfile. Render took about 88 seconds from deploy creation through live status. The local Linux candidate used 208.3 MiB after the test journey, a single observation rather than a peak measurement. The fitted artifact is about 2.1 MiB.
+- Runtime commit 01962108137291ba2902608b40abe1b6208c84dc. Both backends use the root Dockerfile. The [merchant workspace](MERCHANT_WORKSPACE.md) uses synthetic records. Leave RAZORPAY_MERCHANTS, TOM_REALTIME_ENABLED and OPENAI_API_KEY unset here.
 - ALLOWED_ORIGINS=https://chargeback-sentinel-bakhtiar.vercel.app on Express. Set ML_SERVICE_URL only if moving Python off the default http://127.0.0.1:8000 address. Do not set OLLAMA_URL for the hosted template workflow.
 
-Recreate the Vercel static output from the repository root with the command below. Publish only the four files in dist as a static project with no framework or further build step. The build copies the browser assets and embeds the public API origin and content policy. If changing the domain, update ALLOWED_ORIGINS to that exact HTTPS origin and retest with a clean browser. Preview domains are intentionally excluded.
+Recreate the Vercel static output from the repository root with the command below. Publish only the 15 files in dist including the fonts directory as a static project with no framework or further build step. The build copies the browser assets and embeds the public API origin and content policy. If changing the domain, update ALLOWED_ORIGINS to that exact HTTPS origin and retest with a clean browser. Preview domains are intentionally excluded.
 
 ```sh
 PUBLIC_API_ORIGIN=https://chargeback-sentinel-bakhtiar.onrender.com node scripts/build-site.mjs

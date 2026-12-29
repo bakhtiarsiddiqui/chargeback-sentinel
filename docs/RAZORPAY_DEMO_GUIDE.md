@@ -14,3 +14,10 @@
 Results come from live inference. The percentages are recorded observations, never UI constants. If ML is down, expect a partial run, a visible unavailable prediction and mandatory review. Check System Status and retry manually.
 
 [Desktop analysis](screenshots/analysis.png) · [Mobile rejection](screenshots/mobile.png)
+
+## Merchant walkthrough
+
+1. Open [NutriBox](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html?store=CB-1003). Check the 22 simulated payments. Open **Chargebacks** and select CB-1003. Review its deadline and missing delivery evidence.
+2. Click **Tom** in the floating button and ask “Why was it flagged?” and “What next?” Close chat. Drag the button anywhere in the viewport.
+3. Use its microphone, choose **Enable Hey Tom** and approve access. In a supported browser say “Hey Tom give me a weekly summary”. Wait for the reply to finish and say “Hey Tom give me a monthly summary”. Open Tom to compare the written results. Use the stop control to finish.
+4. If audio is unavailable, use the same questions in chat. [Voice, privacy and snapshot scope](MERCHANT_WORKSPACE.md)

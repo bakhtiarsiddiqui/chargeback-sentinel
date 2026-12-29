@@ -8,6 +8,16 @@ Choose **Strong evidence** and click **Run AI Analysis**. Even with a favorable 
 
 ![Desktop dispute overview](docs/screenshots/overview.png)
 
+## Merchant workspace
+
+[Open merchant payments](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html) or [ask Tom about a missing delivery record](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html?store=CB-1003#tom). Review a payment, see the reported chargeback reason, check the response window and prepare a draft for human review. Each of nine stores has a separate synthetic ledger.
+
+Drag **Tom** to move the chat button. Select its microphone, choose **Enable Hey Tom** and grant permission. Say “Hey Tom, give me a weekly summary” or “Hey Tom, give me a monthly summary”. A closed chat stays closed during spoken replies. Open Tom to see the text. Select the stop button to turn listening off. Supported browsers may send audio to a speech service. Use a private place and keep sensitive details out of chat.
+
+The public app uses a local intent model, deterministic ledger totals and browser speech. The [integration guide](docs/MERCHANT_WORKSPACE.md) covers date boundaries, the optional authenticated read-only Razorpay connector and the disabled paid voice path. No real merchant is connected to the demo.
+
+![Merchant workspace](docs/screenshots/merchant.png)
+
 ## How it works
 
 Express loads one of nine synthetic records. Deterministic checks highlight transaction risk and missing documents. A private FastAPI service scores the case with a fitted, sigmoid-calibrated XGBoost ensemble. The server generates a draft and records five stages with timestamps, outcomes and review reasons. Missing inference leaves the ML field empty and marks the run partial.

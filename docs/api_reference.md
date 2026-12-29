@@ -1,6 +1,6 @@
 # HTTP reference
 
-Public JSON responses are read-only. Use Content-Type application/json. POST bodies accept an ID such as {"id":"CB-1001"} or the unchanged fixture fields. With an ID in the path the body can be empty. Only mode "assistive" is accepted. Extra, conflicting and malformed fields are rejected.
+Public JSON responses are read-only. Use Content-Type application/json. Analyst POST bodies accept an ID such as {"id":"CB-1001"} or the unchanged fixture fields. With an ID in the path the body can be empty. Only mode "assistive" is accepted. Extra, conflicting and malformed fields are rejected.
 
 | Method and route | Response on success |
 | --- | --- |
@@ -23,3 +23,18 @@ The normal response is 200. Error responses use an error string for 400 invalid,
 GET /health reports liveness and modelLoaded. GET /ready returns 503 until the model passes validation. GET /api/model/evaluation returns the same schema as above. POST /score returns agent, modelType, version, synthetic dataNotice and winProbability. Invalid fields return 422 with error. Missing or failed inference returns 503 with detail.
 
 Required JSON numbers are txn_amount in (0, 10000000] and whole counts previous_txns_from_device, customer_txn_history_count, customer_disputed_before_count in [0, 100000]. Required booleans are device_id_match, cvv_match, avs_match, is_first_time_customer, delivery_address_match_billing, three_ds_authenticated and refund_issued. Provide ip_country_matches_billing_country or the two uppercase two-letter strings cardholder_ip_country and billing_country. Reject disagreement. Optional completeness_score in [0,1] is recomputed. Other fields are forbidden.
+
+## Merchant workspace
+
+| Route | Behavior |
+| --- | --- |
+| GET /api/merchant/config | Public capabilities and available synthetic stores |
+| GET /api/merchant/ledger | Selected demo store via store query, or the authenticated merchant snapshot |
+| POST /api/merchant/tom | Payment-scoped question, follow-up or calendar summary. Returns answer text, source and optional topic |
+| POST /api/merchant/voice | Disabled by default. Private WebRTC offer negotiation requires sign-in, enabled billing integration and a matching snapshot |
+
+See [merchant configuration and payloads](MERCHANT_WORKSPACE.md). Example demo POST body for Tom follows.
+
+```json
+{"store":"CB-1003","payment":"pay_demo1003000","dispute":"CB-1003","message":"Give me this month's transaction summary"}
+```
