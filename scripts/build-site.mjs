@@ -3,9 +3,14 @@ import { mkdir, readFile, copyFile, writeFile } from "node:fs/promises";
 const url = new URL(process.env.PUBLIC_API_ORIGIN);
 if (url.protocol !== "https:" || url.origin !== process.env.PUBLIC_API_ORIGIN)
   throw new Error("Provide the HTTPS API origin without a trailing slash");
-await mkdir("dist", { recursive: true });
+await mkdir("dist/fonts", { recursive: true });
 for (const file of [
   "app.js",
+  "dock.js",
+  ...["inter", "inter-tight", "tasa-orbiter"].flatMap((name) => [
+    `fonts/${name}.woff2`,
+    `fonts/${name}-LICENSE.txt`,
+  ]),
   "mark.svg",
   "styles.css",
   "merchant.css",

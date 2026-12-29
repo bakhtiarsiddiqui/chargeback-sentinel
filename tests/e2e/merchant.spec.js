@@ -10,6 +10,8 @@ async function capture(page, name) {
 const go = (page, label) =>
   page.locator("nav").getByText(label, { exact: true }).click();
 const send = async (page, text) => {
+  if (!(await page.locator("#tom").isVisible()))
+    await page.locator("#tomToggle").click();
   await page.locator("#message").fill(text);
   await page.getByRole("button", { name: "Send message" }).click();
   await expect(page.locator("#ask button")).toBeEnabled();
@@ -50,6 +52,7 @@ test("merchant navigates payments, disputes, evidence and grounded Tom follow-up
   await send(page, "How do I contest this?");
   await expect(last(page)).toContainText("Contest & upload evidence");
   await capture(page, "merchant-case");
+  await page.locator("#hideTom").click();
   await page.getByText("Draft with Tom").click();
   await expect(last(page)).toContainText("Draft for review only");
   await send(page, "What are my chances of winning?");
@@ -62,6 +65,7 @@ test("merchant navigates payments, disputes, evidence and grounded Tom follow-up
   await send(page, "What is missing?");
   await expect(last(page)).toContainText("Proof of delivery");
   await capture(page, "tom-merchant");
+  await page.locator("#hideTom").click();
   await go(page, "Transactions");
   await page.locator("#filter").selectOption("clear");
   await page.locator("tbody tr").first().click();
@@ -94,9 +98,7 @@ test("mobile review and Tom stay inside the viewport", async ({ page }) => {
   await expect(last(page)).toContainText("did not authorize");
   await capture(page, "tom-mobile");
 });
-test("voice control simulation uses real Tom replies, handles interruptions, denial and shutdown", async ({
-  page,
-}) => {
+async function simulateVoice(page) {
   await page.addInitScript(() => {
     window.starts = 0;
     window.denied = false;
@@ -129,6 +131,11 @@ test("voice control simulation uses real Tom replies, handles interruptions, den
       },
     });
   });
+}
+test("voice control simulation uses real Tom replies, handles interruptions, denial and shutdown", async ({
+  page,
+}) => {
+  await simulateVoice(page);
   await page.goto("/merchant.html?store=CB-1003#tom");
   const call = async () => {
     await page.getByRole("button", { name: "Talk live", exact: true }).click();
@@ -193,4 +200,98 @@ test("public merchant API isolates fixtures, denies paid voice and invalid reque
   expect(
     (await request.post(base + "voice", { data: { sdp: "v=0" } })).status(),
   ).toBe(403);
+});
+
+test("Hey Tom waits for the wake phrase, speaks weekly and monthly results and keeps the chat closed", async ({
+  page,
+}) => {
+  await simulateVoice(page);
+  const messages = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/merchant/tom") && r.method() === "POST")
+      messages.push(r.postDataJSON().message);
+  });
+  await page.goto("/merchant.html?store=CB-1003");
+  const dock = page.locator("#tomToggle"),
+    chat = page.locator("#tom");
+  await expect(dock).toBeVisible();
+  await expect(chat).toBeHidden();
+  expect(await page.evaluate(() => window.starts)).toBe(0);
+  const rect = await dock.boundingBox();
+  await page.mouse.move(rect.x + 20, rect.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(100, 250, { steps: 6 });
+  await page.mouse.up();
+  await expect(chat).toBeHidden();
+  expect((await dock.boundingBox()).x).toBeLessThan(130);
+  await page.locator("#wake").click();
+  await page.locator("#startWake").click();
+  await expect(dock).toContainText("Hey Tom on");
+  const tell = (phrase) =>
+    page.evaluate((text) => {
+      const result = [{ transcript: text }];
+      result.isFinal = true;
+      return window.mic.onresult({ results: [result], resultIndex: 0 });
+    }, phrase);
+  await tell("Summarize this month");
+  await tell("We were talking about Hey Tom yesterday");
+  expect(messages).toEqual([]);
+  await tell("Hey Tom, give me a summary of this week's transactions");
+  const spoken = await page.evaluate(() => window.spoken.text);
+  expect(spoken).toContain("this week so far");
+  await expect(chat).toBeHidden();
+  await expect(page.locator("#messages")).toBeEmpty();
+  await capture(page, "hey-tom");
+  await page.evaluate(() => window.spoken.onend());
+  await expect(dock).toContainText("Hey Tom on");
+  await tell("Hey Tom");
+  await expect(dock).toContainText("Ask now");
+  await tell("This month’s summary");
+  expect(messages).toHaveLength(2);
+  expect(await page.evaluate(() => window.spoken.text)).toContain(
+    "this month so far",
+  );
+  await expect(chat).toBeHidden();
+  await dock.click();
+  await expect(chat).toBeVisible();
+  await expect(page.locator("#message")).toBeEnabled();
+  await expect(last(page)).toContainText("this month so far");
+  await expect(page.locator("#messages")).toContainText(spoken);
+  await page.locator("#hideTom").click();
+  await page.locator("#wake").click();
+  await expect(page.locator("#wake")).toHaveAttribute("aria-pressed", "false");
+  await page.evaluate(() => window.spoken.onend());
+  expect(await page.evaluate(() => window.starts)).toBe(2);
+});
+test("launcher fits a phone after moving and loads the measured type and palette", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 950 });
+  await page.goto("/merchant.html");
+  await expect(page.locator("h1")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.locator("h1")).toHaveCSS("font-size", "48px");
+  await expect(page.locator("h1")).toHaveCSS("line-height", "55px");
+  await expect(page.locator(".title .primary")).toHaveCSS(
+    "background-color",
+    "rgb(48, 94, 255)",
+  );
+  expect(
+    await page.evaluate(() =>
+      [...document.fonts]
+        .filter((f) => f.status === "loaded")
+        .map((f) => f.family)
+        .join(" "),
+    ),
+  ).toContain("TASA Orbiter Display");
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.locator("#tomToggle").press("ArrowLeft");
+  await page.locator("#tomToggle").click();
+  const box = await page.locator("#tom").boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(375);
+  expect(box.y + box.height).toBeLessThanOrEqual(740);
+  await capture(page, "tom-floating-mobile");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#tom")).toBeHidden();
 });

@@ -1,3 +1,4 @@
+import { mountDock } from "./dock.js";
 import { startConversation } from "./voice.js";
 const $ = (s) => document.querySelector(s);
 const esc = (x) =>
@@ -111,6 +112,25 @@ async function api(path, data, signal) {
   }
   return res.json();
 }
+let floating = false,
+  handsFree = false;
+const dock = mountDock(toggleChat);
+function toggleChat() {
+  if (!selected) return;
+  if (view() === "tom") {
+    location.hash = "overview";
+    return;
+  }
+  floating = !floating;
+  drawChat();
+  if (floating) $("#hideTom").focus({ preventScroll: true });
+  else $("#tomToggle").focus({ preventScroll: true });
+}
+$("#hideTom").onclick = toggleChat;
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("#consent").open && !$("#tom").hidden)
+    toggleChat();
+});
 function cancel() {
   generation++;
   controller?.abort();
@@ -124,7 +144,10 @@ function reset() {
   threads.clear();
   reviewed.clear();
   ledger = selected = issue = null;
-  $("#tom").hidden = true;
+  floating = false;
+  dock.show(false, false, false);
+  dock.state("Tom", false);
+  $("#boundary").textContent = "Read-only workspace";
   $("#messages").replaceChildren();
   $("#message").value = "";
   $("#context").replaceChildren();
@@ -227,7 +250,9 @@ async function sync(store) {
 }
 const askLink = '<a class="button primary" href="#tom">Ask Tom →</a>';
 function pick(p, d) {
+  const resume = handsFree;
   cancel();
+  floating = false;
   selected = p;
   issue = d || p.disputes.find((x) => x.status === "open") || p.disputes[0];
   $("#message").value = "";
@@ -236,6 +261,7 @@ function pick(p, d) {
     render();
     window.scrollTo(0, 0);
   } else location.hash = "case";
+  if (resume) start(false, true);
 }
 function caseHeader() {
   return title(
@@ -427,7 +453,7 @@ function render() {
             `<article class="card"><h2>Payment in focus</h2><select id="pickPayment" aria-label="Select payment">${ledger.payments.map((p, i) => `<option value="${i}" ${p === selected ? "selected" : ""}>${esc(p.id)} · ${value(p)}</option>`).join("")}</select>
    ${row("Status", badge(selected.status))}${issue ? row("Reason", fmt(issue.reason)) + `<p>${esc(issue.description)}</p>` : "<p>No linked dispute.</p>"}
    <p><a href="#case">View full details →</a></p></article>
-   <article class="card"><h2>What Tom can do</h2><p>Ask about the reported reason, evidence, response deadline, refund history or settlement checks. Try “What next?” for a follow-up.</p><p>Tom uses a trained intent classifier and payment records. Verify guidance against your dispute notice. No money moves here.</p></article>`
+   <article class="card"><h2>What Tom can do</h2><p>Ask about the reported reason, evidence, response deadline, refund history or settlement checks. Try “What next?” for a follow-up. Enable hands-free mode and say “Hey Tom, summarize this week’s transactions.”</p><p>Tom uses a trained intent classifier and payment records. Verify guidance against your dispute notice. No money moves here.</p></article>`
           : listing(v === "chargebacks");
 }
 
@@ -457,18 +483,19 @@ function add(text, source, type) {
 function drawChat() {
   if (!selected) return;
   const t = thread();
-  $("#tom").hidden = false;
+  dock.show(true, floating || view() === "tom", floating);
   $("#context").innerHTML =
     `${esc(selected.id)} · ${value(selected)}<small>${issue ? esc(issue.id) + " · " + fmt(issue.reason) : "No linked dispute"}</small>`;
   const log = $("#messages");
-  log.innerHTML =
-    t.history
-      .map(
-        (m) =>
-          `<div class="bubble ${m.type || ""}">${m.source ? `<small>${esc(m.source)}</small>` : ""}${esc(m.text)}</div>`,
-      )
-      .join("") +
-    (busy ? '<small role="status">Tom is checking the payment…</small>' : "");
+  log.innerHTML = $("#tom").hidden
+    ? ""
+    : t.history
+        .map(
+          (m) =>
+            `<div class="bubble ${m.type || ""}">${m.source ? `<small>${esc(m.source)}</small>` : ""}${esc(m.text)}</div>`,
+        )
+        .join("") +
+      (busy ? '<small role="status">Tom is checking the payment…</small>' : "");
   log.scrollTop = log.scrollHeight;
   const prompts = issue
     ? t.previous === "reason"
@@ -483,16 +510,19 @@ function drawChat() {
               "How do I resolve this?",
             ]
     : ["Payment details", "How many chargebacks?", "When will I get paid?"];
+  if (!t.previous) prompts.push("This week’s summary", "This month’s summary");
   $("#questions").innerHTML = prompts
     .map((q) => `<button data-prompt="${esc(q)}">${esc(q)}</button>`)
     .join("");
+  const locked = !!call && !handsFree;
   $("#questions").hidden = !!call;
   document
     .querySelectorAll("[data-prompt]")
-    .forEach((b) => (b.disabled = busy || !!call));
-  $("#ask button").disabled = busy || !!call;
-  $("#message").disabled = !!call;
+    .forEach((b) => (b.disabled = busy || locked));
+  $("#ask button").disabled = busy || locked;
+  $("#message").disabled = locked;
   $("#voice").disabled = busy;
+  $("#wake").disabled = busy && !call;
 }
 async function ask(text, active = () => true) {
   if (!selected || busy || !text.trim()) return;
@@ -541,9 +571,10 @@ async function ask(text, active = () => true) {
     clearTimeout(timeout);
   }
 }
-function start(realtime) {
+function start(realtime, wake = false) {
   $("#consent").close();
   if (call || busy || !selected) return;
+  handsFree = wake;
   const ctx = currentBody();
   $("#voicebar").hidden = false;
   $("#tom").classList.add("calling");
@@ -551,15 +582,22 @@ function start(realtime) {
   call = startConversation(
     {
       state: (label, text = "", speaking = false) => {
+        dock.state(label.startsWith("Starting") ? "Mic on" : label, true);
         $("#voiceState").textContent = label;
         $("#heard").textContent = text;
         $("#interrupt").hidden = !speaking;
       },
       ask,
+      idle: () => !busy,
       transcript: (text) => add(text, "Tom · OpenAI Realtime"),
       exchange: (sdp) => api("voice", { ...ctx, sdp }),
       error: (note) => {
         call = null;
+        handsFree = false;
+        dock.state(
+          note && !note.startsWith("Call ended") ? "Mic off" : "Tom",
+          false,
+        );
         controller?.abort();
         busy = false;
         $("#voicebar").hidden = true;
@@ -571,10 +609,16 @@ function start(realtime) {
       },
     },
     realtime,
+    wake,
   );
   drawChat();
 }
 $("#voice").onclick = () => $("#consent").showModal();
+$("#wake").onclick = () => {
+  if (call) call.stop("Call ended.");
+  else if (!busy) $("#consent").showModal();
+};
+$("#startWake").onclick = () => start(false, true);
 $("#startBrowser").onclick = () => start(false);
 $("#startRtc").onclick = () => start(true);
 $("#cancelVoice").onclick = () => $("#consent").close();
@@ -592,7 +636,7 @@ $("#context").onclick = () => {
 $("#ask").onsubmit = (e) => {
   e.preventDefault();
   const input = $("#message");
-  if (call || busy || !input.value.trim()) return;
+  if ((call && !handsFree) || busy || !input.value.trim()) return;
   const text = input.value.trim();
   input.value = "";
   ask(text);
@@ -613,7 +657,7 @@ document.addEventListener("click", (e) => {
     pick(p, p.disputes[Number(record.dataset.issue)]);
   }
   const q = e.target.closest("[data-prompt]")?.dataset.prompt;
-  if (q && !call && !busy) {
+  if (q && (!call || handsFree) && !busy) {
     if (e.target.closest("#content")) location.hash = "tom";
     ask(q);
   }
@@ -635,12 +679,14 @@ content.addEventListener("change", (e) => {
   if (e.target.id === "choose")
     pick(selected, selected.disputes[Number(e.target.value)]);
   if (e.target.id === "pickPayment") {
+    const resume = handsFree;
     cancel();
     selected = ledger.payments[Number(e.target.value)];
     issue = selected.disputes[0];
     $("#message").value = "";
     drawChat();
     render();
+    if (resume) start(false, true);
   }
   if (e.target.hasAttribute("data-check")) {
     const set = reviewed.get(contextId()) || new Set();
@@ -653,6 +699,8 @@ content.addEventListener("change", (e) => {
   }
 });
 window.addEventListener("hashchange", () => {
+  floating = false;
+  drawChat();
   search = filter = "";
   offset = 0;
   render();

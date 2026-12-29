@@ -1,3 +1,4 @@
+import { periodSummary } from "./period.js";
 import { requestModel } from "../engine/mlAdapter.js";
 import { runCasePipeline } from "../engine/orchestrator.js";
 import cases from "../../data/disputes.json" with { type: "json" };
@@ -326,6 +327,8 @@ export async function answer(
       intent: "contest",
     };
   else {
+    const report = periodSummary(ledger, q, previous);
+    if (report) return report;
     const result = await model("/tom/intent", { message });
     source = result.model;
     intents = result.intents.filter((k) => Object.hasOwn(facts, k)).slice(0, 3);

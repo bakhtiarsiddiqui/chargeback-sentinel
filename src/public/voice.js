@@ -1,8 +1,9 @@
 // Web Speech is half-duplex. Keep each new recognizer separate so cancelled
 // callbacks can never turn a microphone back on or answer in the wrong case.
 export function startConversation(
-  { state, ask, error, transcript, exchange },
+  { state, ask, error, transcript, exchange, idle },
   realtime = false,
+  handsFree = false,
 ) {
   let closed = false,
     recognition,
@@ -14,10 +15,10 @@ export function startConversation(
     guard,
     silence = 0;
   const active = () => !closed;
-  const timeout = setTimeout(
-    () => stop("Call ended after five minutes."),
-    300000,
-  );
+  let promptedUntil = 0;
+  const timeout = handsFree
+    ? undefined
+    : setTimeout(() => stop("Call ended after five minutes."), 300000);
   function stop(note) {
     if (closed) return;
     closed = true;
@@ -79,11 +80,11 @@ export function startConversation(
     const mic = (recognition = new Speech());
     mic.lang = "en-IN";
     mic.interimResults = true;
-    mic.continuous = false;
+    mic.continuous = handsFree;
     const current = () => active() && recognition === mic;
     state("Starting microphone…");
     mic.onstart = () => {
-      if (current()) state("Listening…");
+      if (current()) state(handsFree ? "Hey Tom on" : "Listening…");
     };
     mic.onerror = (e) => {
       if (!current() || e.error === "no-speech") return;
@@ -103,15 +104,37 @@ export function startConversation(
     mic.onend = () => {
       if (!current()) return;
       recognition = null;
-      if (++silence >= 3)
+      if (!handsFree && ++silence >= 3)
         return stop("No speech detected. Start another call when ready.");
       restart = setTimeout(listen, 350);
     };
     mic.onresult = async (e) => {
       if (!current()) return;
       const result = e.results[e.resultIndex];
-      const text = result[0].transcript.trim();
-      if (!text || !result.isFinal) return state("Listening…", text);
+      let text = result[0].transcript.trim();
+      if (!text || !result.isFinal) {
+        if (!handsFree) state("Listening…", text);
+        return;
+      }
+      if (handsFree) {
+        // Ignore ambient transcripts in the browser. Never pass them to chat.
+        const wake = /^hey[, ]+\s*tom\b[\s.,!?…:–—-]*/i;
+        if (wake.test(text)) {
+          text = text.replace(wake, "").trim();
+          if (!text) {
+            promptedUntil = Date.now() + 8000;
+            state("Ask now");
+            clearTimeout(guard);
+            guard = setTimeout(() => {
+              if (current()) state("Hey Tom on");
+            }, 8000);
+            return;
+          }
+        } else if (Date.now() >= promptedUntil) return;
+        promptedUntil = 0;
+        clearTimeout(guard);
+        if (!idle()) return state("Hey Tom on");
+      }
       silence = 0;
       recognition = null;
       mic.abort();
@@ -121,7 +144,7 @@ export function startConversation(
         )
       )
         return stop("Call ended.");
-      state("Thinking…", text);
+      state("Thinking…", handsFree ? "" : text);
       try {
         speak(await ask(text, active));
       } catch {

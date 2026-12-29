@@ -2,7 +2,7 @@
   display: none !important;
 }
 :root {
-  --surface: #172335;
+  --surface: #f0f4f6;
 }
 aside {
   width: 214px;
@@ -13,7 +13,7 @@ main {
 nav a {
   gap: 10px;
   padding: 11px 10px;
-  font-size: 13px;
+  font-size: 14px;
 }
 footer small {
   margin-top: 6px;
@@ -54,11 +54,11 @@ aside > .eyebrow {
   font-weight: 600;
 }
 .layout {
-  max-width: 1800px;
+  max-width: 1480px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(330px, 26vw, 430px);
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
-  padding: 26px 3% 40px;
+  padding: 32px 4% 100px;
   margin: auto;
   align-items: start;
 }
@@ -66,18 +66,11 @@ aside > .eyebrow {
   min-width: 0;
   outline: none;
 }
-.layout:has(#tom[hidden]) {
-  grid-template-columns: 1fr;
-}
+
 .layout.chatwide {
   grid-template-columns: minmax(270px, 2fr) minmax(420px, 3fr);
 }
-h1 {
-  font-size: clamp(24px, 2vw, 32px);
-}
-h2 {
-  font-size: 16px;
-}
+
 .title {
   margin-bottom: 18px;
 }
@@ -89,11 +82,9 @@ h2 {
   gap: 12px;
 }
 .thirds .card {
-  padding: 15px;
+  padding: 20px;
 }
-.kpi {
-  font-size: clamp(21px, 1.8vw, 30px);
-}
+
 .card {
   padding: 18px;
   overflow-wrap: anywhere;
@@ -111,8 +102,8 @@ h2 {
   margin-top: 0;
 }
 .card p {
-  font-size: 13px;
-  line-height: 1.65;
+  font-size: 14px;
+  line-height: 20px;
 }
 .actions {
   gap: 8px;
@@ -127,12 +118,12 @@ button,
   gap: 9px;
 }
 .focus {
-  border-color: #315864;
-  background: linear-gradient(110deg, #102735, #111c2b);
+  border-color: #d0e0ff;
+  background: linear-gradient(110deg, #f1f5fa, #fff);
 }
 .focus h2 {
-  font-size: 19px;
-  letter-spacing: -0.4px;
+  font-size: 24px;
+  line-height: 32px;
 }
 .focus .link {
   color: var(--text);
@@ -142,7 +133,7 @@ button,
 }
 .focus p {
   margin-bottom: 10px;
-  color: #c5d8e4;
+  color: var(--secondary);
 }
 .card .row {
   font-size: 13px;
@@ -166,8 +157,8 @@ tbody tr {
   cursor: pointer;
 }
 tbody tr.selected {
-  background: #122c3b;
-  box-shadow: inset 3px 0 0 var(--cyan);
+  background: var(--tint);
+  box-shadow: inset 3px 0 0 var(--blue);
 }
 #records {
   margin-top: 15px;
@@ -196,9 +187,9 @@ tbody tr.selected {
   flex-direction: column;
   position: sticky;
   top: 15px;
-  border: 1px solid #2d465b;
+  border: 1px solid var(--line);
   border-radius: 16px;
-  background: #101a28;
+  background: white;
   overflow: hidden;
   height: calc(100dvh - 120px);
   min-height: 580px;
@@ -209,7 +200,7 @@ tbody tr.selected {
   gap: 12px;
   align-items: center;
   padding: 17px;
-  background: linear-gradient(120deg, #153043, #132137);
+  background: linear-gradient(120deg, var(--tint), white);
   border-bottom: 1px solid var(--line);
 }
 .tomhead h2 {
@@ -220,7 +211,7 @@ tbody tr.selected {
   width: 43px;
   height: 43px;
   border-radius: 50%;
-  background: radial-gradient(circle at 33% 20%, #96fbec, #23a9c1 48%, #294786);
+  background: radial-gradient(circle at 33% 20%, #d0e0ff, #305eff 48%, #2950da);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -232,7 +223,7 @@ tbody tr.selected {
   width: 2.5px;
   height: 9px;
   border-radius: 4px;
-  background: #f5ffff;
+  background: #fff;
 }
 .orb i:nth-child(even) {
   height: 16px;
@@ -257,9 +248,9 @@ tbody tr.selected {
 }
 #voice {
   margin-left: auto;
-  background: #183e4c;
-  color: #8aeaf3;
-  border: 1px solid #33707a;
+  background: white;
+  color: var(--blue);
+  border: 1px solid #d0e0ff;
   padding: 8px 10px;
   white-space: nowrap;
 }
@@ -268,21 +259,21 @@ tbody tr.selected {
   font-weight: 500;
   display: block;
   text-align: left;
-  background: #122333;
+  background: #f8fafc;
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  color: var(--cyan);
+  color: var(--blue);
   overflow-wrap: anywhere;
 }
 #context small {
-  color: #b7c6d6;
+  color: var(--secondary);
 }
 #messages {
   flex: 1;
   overflow-y: auto;
   padding: 16px;
-  min-height: 105px;
+  min-height: 85px;
   overscroll-behavior: contain;
 }
 .bubble {
@@ -292,7 +283,7 @@ tbody tr.selected {
   overflow-wrap: anywhere;
   font-size: 14px;
   line-height: 1.62;
-  color: #dce8f2;
+  color: var(--text);
 }
 .bubble small {
   font-size: 11px;
@@ -303,7 +294,7 @@ tbody tr.selected {
   margin-left: auto;
   width: fit-content;
   border-radius: 12px 12px 2px 12px;
-  background: #214157;
+  background: var(--primary);
   padding: 9px 12px;
   color: #fff;
 }
@@ -311,10 +302,10 @@ tbody tr.selected {
   color: var(--amber);
 }
 #voicebar {
-  background: #142f40;
+  background: var(--tint);
   padding: 12px;
   font-size: 13px;
-  color: var(--cyan);
+  color: var(--blue);
 }
 #voicebar button {
   font-size: 12px;
@@ -333,21 +324,21 @@ tbody tr.selected {
   font-size: 12px;
   border-radius: 16px;
   padding: 6px 9px;
-  color: #c4e4ef;
-  background: #152638;
+  color: var(--blue);
+  background: white;
 }
 #ask {
   margin: 6px 14px 0;
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  border: 1px solid #3c5267;
-  background: #0b141f;
+  border: 1px solid var(--line);
+  background: white;
   border-radius: 12px;
   padding: 8px;
 }
 #ask:focus-within {
-  border-color: var(--cyan);
+  border-color: var(--blue);
 }
 #message {
   resize: none;
@@ -362,7 +353,7 @@ tbody tr.selected {
   min-width: 0;
 }
 #message::placeholder {
-  color: #94a7bd;
+  color: var(--muted);
 }
 #ask button {
   font-size: 23px;
@@ -390,7 +381,7 @@ dialog .actions,
 }
 dialog p {
   font-size: 14px;
-  color: #c7d5e6;
+  color: var(--secondary);
   margin-top: 14px;
 }
 #login {
@@ -406,14 +397,14 @@ dialog p {
 }
 .plan {
   padding: 0 0 0 18px;
-  color: #c6d5e7;
+  color: var(--secondary);
 }
 .plan li {
   padding-left: 5px;
   margin: 12px 0;
 }
 .plan li::marker {
-  color: var(--cyan);
+  color: var(--blue);
   font-weight: bold;
 }
 .checkrow {
@@ -424,7 +415,7 @@ dialog p {
 .checkrow input {
   width: 17px;
   height: 17px;
-  accent-color: var(--cyan);
+  accent-color: var(--blue);
 }
 #items label {
   cursor: pointer;
@@ -501,9 +492,10 @@ dialog p {
     grid-column: 2;
     display: none;
   }
-  .layout,
+  .layout {
+    padding: 16px 3% 95px;
+  }
   .layout.chatwide {
-    padding: 16px 3%;
     grid-template-columns: minmax(0, 1fr) 330px;
   }
   #tom {
@@ -634,5 +626,231 @@ dialog p {
   header .tag {
     padding: 3px;
     font-size: 10px;
+  }
+}
+
+#content {
+  overflow-wrap: anywhere;
+}
+#content .thirds .muted,
+.filters,
+td .link,
+.card .actions a {
+  font: 500 14px/20px var(--tight);
+  letter-spacing: -0.14px;
+}
+.focus {
+  background: linear-gradient(110deg, white 15%, #f1f5fa 75%, #d0e0ff);
+  padding: 22px;
+}
+.focus h2 {
+  color: var(--blue);
+}
+#content .focus .warn {
+  font-weight: 600;
+}
+#content .focus .primary {
+  padding-inline: 18px;
+}
+#content .title {
+  margin-bottom: 24px;
+}
+#content .tablecard td {
+  padding-block: 14px;
+}
+#content .tag {
+  font-size: 12px;
+}
+#content .title p {
+  font: 400 16px/24px var(--tight);
+}
+#tomDock {
+  position: fixed;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  border: 2px solid white;
+  padding: 4px;
+  background: var(--primary);
+  border-radius: 32px;
+  box-shadow: 0 5px 22px rgb(19 38 68 / 22%);
+  transition:
+    box-shadow 0.15s,
+    background-color 0.15s;
+}
+#tomDock:hover {
+  background: var(--blue);
+  box-shadow: 0 7px 25px rgb(41 80 218 / 30%);
+}
+#tomDock button {
+  border: 0;
+  border-radius: 26px;
+  height: 42px;
+  background: transparent;
+  color: white;
+}
+#tomDock #wake {
+  width: 42px;
+  padding: 0;
+  background: rgb(255 255 255 / 16%);
+}
+#tomDock #wake:hover {
+  background: rgb(255 255 255 / 32%);
+}
+#tomDock #wake[aria-pressed="true"] {
+  color: var(--text);
+  background: #c6f076;
+}
+#tomDock #tomToggle {
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  padding: 0 14px 0 7px;
+  font: 600 18px/24px var(--display);
+}
+#tomDock #tomToggle:active {
+  cursor: grabbing;
+}
+#tomDock .orb {
+  background: none;
+  width: 28px;
+  height: 30px;
+}
+#tomDock.calling #tomToggle {
+  font-size: 14px;
+}
+#tomDock.calling #wake svg {
+  display: none;
+}
+#tomDock.calling #wake::before {
+  content: "";
+  background: currentColor;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+}
+#tomDock button:focus-visible {
+  outline-color: #c6f076;
+  outline-offset: 0;
+}
+#tom.floating {
+  width: min(408px, calc(100vw - 24px));
+  position: fixed;
+  min-height: 0;
+  z-index: 40;
+  border-radius: 20px;
+  box-shadow:
+    0 18px 52px rgb(13 26 72 / 18%),
+    0 1px 6px rgb(13 26 72 / 6%);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#tom .tomhead {
+  padding: 14px 16px;
+  gap: 9px;
+}
+#tom .tomhead small {
+  font-size: 12px;
+}
+#tom .tomhead .orb {
+  background: var(--primary);
+}
+#hideTom {
+  font:
+    400 24px/24px Inter,
+    sans-serif;
+  border: none;
+  background: none;
+  padding: 4px;
+  margin-left: auto;
+  color: var(--muted);
+}
+#voice:not([hidden]) + #hideTom {
+  margin-left: 0;
+}
+#hideTom:hover {
+  color: var(--blue);
+  background: var(--tint);
+}
+#tom .bubble.me {
+  border-radius: 14px 14px 3px 14px;
+}
+#questions {
+  max-height: 136px;
+  overflow: auto;
+  flex: none;
+}
+#questions button {
+  line-height: 18px;
+  font: 500 13px/18px var(--tight);
+  padding: 6px 10px;
+}
+#questions button:hover {
+  background: var(--tint);
+}
+#voicebar {
+  border-top: 1px solid var(--line);
+}
+#context {
+  flex: none;
+}
+#messages {
+  scrollbar-width: thin;
+}
+#tom #ask {
+  flex: none;
+}
+#tom:not(.floating) {
+  margin-bottom: 65px;
+}
+#tom.floating .tomhead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+@media (max-width: 600px) {
+  #content .tablecard td {
+    padding-block: 0;
+  }
+  #content .title p {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  #content .thirds .muted {
+    font-size: 12px;
+  }
+  #content .tag {
+    font-size: 11px;
+  }
+  .focus {
+    padding: 16px;
+  }
+  .focus h2 {
+    font-size: 20px;
+    line-height: 26px;
+  }
+  #tom .orb {
+    width: 34px;
+    height: 34px;
+  }
+  #tom .tomhead {
+    padding: 10px;
+    gap: 6px;
+  }
+  #tom .tomhead small {
+    font-size: 10px;
+  }
+  .thirds .kpi {
+    line-height: 24px;
+  }
+  #message {
+    font-size: 16px;
+  }
+  #tom .bubble {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  #tom.floating {
+    width: calc(100vw - 24px);
   }
 }

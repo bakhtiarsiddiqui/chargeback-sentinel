@@ -65,6 +65,7 @@ test("private workspace requires a scoped token and drops account data on logout
     await page.getByText("Review payment").click();
     await expect(page.getByText(/deadline passed/i).first()).toBeVisible();
     await expect(page.getByText("Draft with Tom")).toHaveCount(0);
+    await page.locator("#tomToggle").click();
     await page.locator("#message").fill("How do I contest this?");
     await page.locator("#ask button").click();
     await expect(page.locator(".bubble").last()).toContainText(

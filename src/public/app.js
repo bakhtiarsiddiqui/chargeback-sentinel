@@ -192,10 +192,10 @@ function chart() {
   const points = series.map((v, i) => x(i) + "," + y(v)).join(" ");
   return `<article class="card"><div class="spread"><h2>Dispute volume</h2><select aria-label="Volume period" id="days">${[7, 14, 30].map((d) => `<option value="${d}" ${days === d ? "selected" : ""}>${d} days</option>`).join("")}</select></div>
   <small>Filed amount in INR · Synthetic history through ${dates.at(-1)}</small>
-  <svg class="chart" viewBox="0 0 575 202" role="img" aria-label="Daily disputed amounts in rupees"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#38dbe6" stop-opacity=".3"/><stop offset="1" stop-color="#38dbe6" stop-opacity=".01"/></linearGradient></defs>
+  <svg class="chart" viewBox="0 0 575 202" role="img" aria-label="Daily disputed amounts in rupees"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#305eff" stop-opacity=".3"/><stop offset="1" stop-color="#305eff" stop-opacity=".01"/></linearGradient></defs>
   ${[0, 1, 2, 3, 4].map((i) => `<line x1="56" x2="554" y1="${y((max * i) / 4)}" y2="${y((max * i) / 4)}"/><text x="2" y="${y((max * i) / 4) + 4}">₹${i ? (max * i) / 4000 + "k" : "0"}</text>`).join("")}
-  <polygon fill="url(#fade)" points="56,169 ${points} 554,169"/><polyline fill="none" stroke="#57dbe8" stroke-linejoin="round" stroke-width="2.5" points="${points}"/>
-  ${series.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="${v ? 4 : 2}" stroke="#65e1ef" stroke-width="2" fill="#111b29"><title>${dates[i]} · ${money(v)}</title></circle>`).join("")}
+  <polygon fill="url(#fade)" points="56,169 ${points} 554,169"/><polyline fill="none" stroke="#305eff" stroke-linejoin="round" stroke-width="2.5" points="${points}"/>
+  ${series.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="${v ? 4 : 2}" stroke="#305eff" stroke-width="2" fill="#ffffff"><title>${dates[i]} · ${money(v)}</title></circle>`).join("")}
   ${[0, 1, 2, 3, 4]
     .map((i) => Math.round(((days - 1) * i) / 4))
     .map(
