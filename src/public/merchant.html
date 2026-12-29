@@ -143,12 +143,28 @@
         credentials.
       </p>
       <p>
-        <strong>Hands-free mode</strong> keeps the microphone on while this
-        workspace is visible. Your browser may process nearby speech. Only
-        requests after “Hey Tom” go to Sentinel. Replies play aloud, even with
-        chat closed. Tap the microphone to stop. Hiding the tab or leaving the
-        workspace stops listening.
+        <strong>Hands-free mode</strong> waits for “Hey Tom”. Only requests
+        following that phrase go to Sentinel. Say “Hey Tom, stop listening”
+        between replies or tap the stop button.
       </p>
+      <label class="background-choice">
+        <input
+          id="backgroundMic"
+          type="checkbox"
+          autocomplete="off"
+          aria-labelledby="backgroundTitle"
+          aria-describedby="backgroundHelp"
+        />
+        <span
+          ><span id="backgroundTitle">Keep listening in the background</span>
+          <small id="backgroundHelp">
+            With Hey Tom enabled, your mic stays on when you switch tabs or
+            minimize the window. Tom can read financial details aloud. Your
+            browser may process nearby speech. Keep the tab open and your device
+            awake. This setting lasts for this session.
+          </small>
+        </span>
+      </label>
       <div class="actions">
         <button class="primary" id="startWake">Enable Hey Tom</button>
         <button id="startBrowser">Start browser voice</button

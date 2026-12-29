@@ -113,7 +113,9 @@ async function api(path, data, signal) {
   return res.json();
 }
 let floating = false,
-  handsFree = false;
+  handsFree = false,
+  backgroundMic = false;
+const workspaceTitle = document.title;
 const dock = mountDock(toggleChat);
 function toggleChat() {
   if (!selected) return;
@@ -250,7 +252,8 @@ async function sync(store) {
 }
 const askLink = '<a class="button primary" href="#tom">Ask Tom →</a>';
 function pick(p, d) {
-  const resume = handsFree;
+  const resume = handsFree,
+    background = backgroundMic;
   cancel();
   floating = false;
   selected = p;
@@ -261,7 +264,7 @@ function pick(p, d) {
     render();
     window.scrollTo(0, 0);
   } else location.hash = "case";
-  if (resume) start(false, true);
+  if (resume) start(false, true, background);
 }
 function caseHeader() {
   return title(
@@ -544,7 +547,10 @@ async function ask(text, active = () => true) {
   busy = true;
   add(text, null, "me");
   controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20000);
+  const timeout = setTimeout(
+    () => controller.abort(),
+    backgroundMic ? 90000 : 20000,
+  );
   try {
     const reply = await api(
       "tom",
@@ -571,10 +577,12 @@ async function ask(text, active = () => true) {
     clearTimeout(timeout);
   }
 }
-function start(realtime, wake = false) {
+function start(realtime, wake = false, background = false) {
   $("#consent").close();
   if (call || busy || !selected) return;
   handsFree = wake;
+  backgroundMic = wake && background;
+  $("#backgroundMic").checked = false;
   const ctx = currentBody();
   $("#voicebar").hidden = false;
   $("#tom").classList.add("calling");
@@ -582,6 +590,8 @@ function start(realtime, wake = false) {
   call = startConversation(
     {
       state: (label, text = "", speaking = false) => {
+        if (backgroundMic)
+          document.title = "● Tom · Background mic · Chargeback Sentinel";
         dock.state(label.startsWith("Starting") ? "Mic on" : label, true);
         $("#voiceState").textContent = label;
         $("#heard").textContent = text;
@@ -594,6 +604,8 @@ function start(realtime, wake = false) {
       error: (note) => {
         call = null;
         handsFree = false;
+        backgroundMic = false;
+        document.title = workspaceTitle;
         dock.state(
           note && !note.startsWith("Call ended") ? "Mic off" : "Tom",
           false,
@@ -608,17 +620,20 @@ function start(realtime, wake = false) {
         drawChat();
       },
     },
-    realtime,
-    wake,
+    { realtime, handsFree: wake, background: backgroundMic },
   );
   drawChat();
 }
-$("#voice").onclick = () => $("#consent").showModal();
+function voiceOptions() {
+  $("#backgroundMic").checked = false;
+  $("#consent").showModal();
+}
+$("#voice").onclick = voiceOptions;
 $("#wake").onclick = () => {
   if (call) call.stop("Call ended.");
-  else if (!busy) $("#consent").showModal();
+  else if (!busy) voiceOptions();
 };
-$("#startWake").onclick = () => start(false, true);
+$("#startWake").onclick = () => start(false, true, $("#backgroundMic").checked);
 $("#startBrowser").onclick = () => start(false);
 $("#startRtc").onclick = () => start(true);
 $("#cancelVoice").onclick = () => $("#consent").close();
@@ -679,14 +694,15 @@ content.addEventListener("change", (e) => {
   if (e.target.id === "choose")
     pick(selected, selected.disputes[Number(e.target.value)]);
   if (e.target.id === "pickPayment") {
-    const resume = handsFree;
+    const resume = handsFree,
+      background = backgroundMic;
     cancel();
     selected = ledger.payments[Number(e.target.value)];
     issue = selected.disputes[0];
     $("#message").value = "";
     drawChat();
     render();
-    if (resume) start(false, true);
+    if (resume) start(false, true, background);
   }
   if (e.target.hasAttribute("data-check")) {
     const set = reviewed.get(contextId()) || new Set();
@@ -708,8 +724,22 @@ window.addEventListener("hashchange", () => {
   if (view() === "tom" && !call) $("#message").focus({ preventScroll: true });
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) call?.stop("Call ended while the page was hidden.");
+  if (document.hidden && !backgroundMic)
+    call?.stop("Call ended while the page was hidden.");
 });
+// A browser can report a capturing page as visible even after a tab switch.
+window.addEventListener("blur", () => {
+  if (!backgroundMic && call) {
+    const currentCall = call;
+    setTimeout(() => {
+      if (currentCall === call && !document.hasFocus())
+        call.stop("Call ended when the workspace lost focus.");
+    }, 400);
+  }
+});
+document.addEventListener("freeze", () =>
+  call?.stop("Call ended while the browser suspended this tab."),
+);
 window.addEventListener("pagehide", () => {
   cancel();
   if (config?.connected) login();

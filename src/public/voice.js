@@ -2,8 +2,7 @@
 // callbacks can never turn a microphone back on or answer in the wrong case.
 export function startConversation(
   { state, ask, error, transcript, exchange, idle },
-  realtime = false,
-  handsFree = false,
+  { realtime = false, handsFree = false, background = false } = {},
 ) {
   let closed = false,
     recognition,
@@ -15,6 +14,9 @@ export function startConversation(
     guard,
     silence = 0;
   const active = () => !closed;
+  const standby = background ? "Background mic on" : "Hey Tom on";
+  let track,
+    earlyEnds = 0;
   let promptedUntil = 0;
   const timeout = handsFree
     ? undefined
@@ -26,7 +28,7 @@ export function startConversation(
     clearTimeout(restart);
     clearTimeout(guard);
     recognition?.abort();
-    if (utterance) window.speechSynthesis.cancel();
+    if (utterance) window.speechSynthesis?.cancel();
     stream?.getTracks().forEach((t) => t.stop());
     connection?.close();
     if (audio) {
@@ -43,7 +45,7 @@ export function startConversation(
     window.speechSynthesis.cancel();
     listen();
   };
-  function speak(text) {
+  function speak(text, wakeReply = false) {
     if (!active()) return;
     if (!text) return stop("The answer is unavailable. Use text to retry.");
     state("Speaking", "", true);
@@ -58,7 +60,7 @@ export function startConversation(
       if (!active() || utterance !== phrase) return;
       clearTimeout(guard);
       utterance = null;
-      restart = setTimeout(listen, 250);
+      restart = setTimeout(() => listen(wakeReply), 250);
     };
     phrase.onerror = () => {
       if (utterance === phrase)
@@ -70,7 +72,7 @@ export function startConversation(
     );
     window.speechSynthesis.speak(phrase);
   }
-  function listen() {
+  function listen(awaitingQuestion = false) {
     if (!active()) return;
     const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Speech || !window.speechSynthesis || !window.SpeechSynthesisUtterance)
@@ -78,13 +80,24 @@ export function startConversation(
         "Voice isn’t supported here. Use text or a browser with speech recognition and playback.",
       );
     const mic = (recognition = new Speech());
+    const since = Date.now();
     mic.lang = "en-IN";
     mic.interimResults = true;
     mic.continuous = handsFree;
     const current = () => active() && recognition === mic;
     state("Starting microphone…");
+    function prompt() {
+      promptedUntil = Date.now() + 8000;
+      state("Ask now");
+      clearTimeout(guard);
+      guard = setTimeout(() => {
+        if (current()) state(standby);
+      }, 8000);
+    }
     mic.onstart = () => {
-      if (current()) state(handsFree ? "Hey Tom on" : "Listening…");
+      if (!current()) return;
+      if (awaitingQuestion) prompt();
+      else state(handsFree ? standby : "Listening…");
     };
     mic.onerror = (e) => {
       if (!current() || e.error === "no-speech") return;
@@ -104,6 +117,10 @@ export function startConversation(
     mic.onend = () => {
       if (!current()) return;
       recognition = null;
+      // An unavailable recognizer must not spin up a new capture loop.
+      earlyEnds = Date.now() - since < 1000 ? earlyEnds + 1 : 0;
+      if (earlyEnds >= 3)
+        return stop("Speech recognition stopped. Start Hey Tom again.");
       if (!handsFree && ++silence >= 3)
         return stop("No speech detected. Start another call when ready.");
       restart = setTimeout(listen, 350);
@@ -122,28 +139,28 @@ export function startConversation(
         if (wake.test(text)) {
           text = text.replace(wake, "").trim();
           if (!text) {
-            promptedUntil = Date.now() + 8000;
-            state("Ask now");
+            if (!background) return prompt();
+            // Give an audible cue when the merchant cannot see "Ask now".
+            promptedUntil = 0;
             clearTimeout(guard);
-            guard = setTimeout(() => {
-              if (current()) state("Hey Tom on");
-            }, 8000);
-            return;
+            recognition = null;
+            mic.abort();
+            return speak("I’m listening.", true);
           }
         } else if (Date.now() >= promptedUntil) return;
         promptedUntil = 0;
         clearTimeout(guard);
-        if (!idle()) return state("Hey Tom on");
       }
-      silence = 0;
-      recognition = null;
-      mic.abort();
       if (
         /^(hang up|end (the )?call|stop listening|goodbye tom)[.!]?$/i.test(
           text,
         )
       )
         return stop("Call ended.");
+      if (handsFree && !idle()) return state(standby);
+      silence = 0;
+      recognition = null;
+      mic.abort();
       state("Thinking…", handsFree ? "" : text);
       try {
         speak(await ask(text, active));
@@ -152,9 +169,45 @@ export function startConversation(
       }
     };
     try {
-      mic.start();
+      if (background) {
+        if (track?.readyState !== "live")
+          return stop("Background microphone disconnected.");
+        mic.start(track);
+      } else mic.start();
     } catch {
       stop("Cannot start the microphone. Try text instead.");
+    }
+  }
+  async function startBackground() {
+    if (
+      !(window.SpeechRecognition || window.webkitSpeechRecognition) ||
+      !window.speechSynthesis ||
+      !window.SpeechSynthesisUtterance ||
+      !navigator.mediaDevices?.getUserMedia
+    )
+      return stop(
+        "This browser does not support background voice. Try desktop Chrome.",
+      );
+    state("Starting microphone…");
+    try {
+      // Retain the same consented capture track through speech-service restarts.
+      // Abort recognition during each reply so Tom cannot wake himself.
+      const input = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!active()) {
+        input.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      stream = input;
+      track = stream.getAudioTracks()[0];
+      if (!track) return stop("No working microphone found.");
+      track.onended = () => stop("Background microphone disconnected.");
+      listen();
+    } catch (e) {
+      stop(
+        e.name === "NotAllowedError"
+          ? "Microphone access was denied. Allow it in your browser to use voice."
+          : "Background microphone unavailable. Try foreground voice.",
+      );
     }
   }
   async function connect() {
@@ -225,7 +278,10 @@ export function startConversation(
     }
   }
   queueMicrotask(() => {
-    if (active()) realtime ? connect() : listen();
+    if (!active()) return;
+    if (realtime) connect();
+    else if (handsFree && background) startBackground();
+    else listen();
   });
   return { stop, interrupt };
 }

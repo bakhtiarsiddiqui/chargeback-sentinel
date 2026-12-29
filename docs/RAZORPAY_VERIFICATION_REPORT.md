@@ -1,6 +1,12 @@
 # Verification report · 29 December 2026 UTC
 
-## Merchant workspace and hands-free Tom
+## Background microphone update
+
+The [workspace](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html) now offers separate, per-session background listening. The new local run passed 20 Node tests, 65 Python tests and 15 Playwright tests. These cover explicit opt-in, ignoring ambient transcripts, the wake-only spoken cue, stopping by voice, microphone loss, a late permission response, page exit and browser suspension. The original hands-free results below describe the prior release.
+
+In a separate desktop Chrome check, another tab gained focus and the window was minimized. The speech recognizer took two synthetic audio tracks and real speech synthesis started both the weekly and monthly replies. The closed chat contained zero transcript characters. Opening chat brought back both responses. Chrome reported the page as visible despite loss of focus and a minimized window, so the browser checks also simulated a hidden page. A separate virtual-mic recording missed the first wake phrase. Physical microphone quality, locked or sleeping devices and mobile background operation remain unverified. See the [background voice guide](MERCHANT_WORKSPACE.md#use-tom-with-the-browser-minimized).
+
+## Earlier merchant workspace and hands-free Tom
 
 The [public site](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html) and the [Render application](https://chargeback-sentinel-bakhtiar.onrender.com/merchant.html) were checked against [0196210](https://github.com/bakhtiarsiddiqui/chargeback-sentinel/commit/01962108137291ba2902608b40abe1b6208c84dc). All 15 Vercel assets, including the three fonts and licenses, matched the local static build byte for byte. The Docker web service reported live on this exact commit. Both [branch CI](https://github.com/bakhtiarsiddiqui/chargeback-sentinel/actions/runs/52635579056) and [pull request CI](https://github.com/bakhtiarsiddiqui/chargeback-sentinel/actions/runs/52635586164) passed.
 
