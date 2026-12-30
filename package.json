@@ -20,14 +20,18 @@
   "license": "MIT",
   "scripts": {
     "start": "node src/server/server.js",
-    "start:ml": "PYTHONPATH=src/ml uvicorn src.ml.service:app --host 127.0.0.1 --port 8000",
-    "test": "node --test tests/js/engine.test.js tests/js/orchestrator.test.js",
+    "start:ml": "python3 -m uvicorn src.ml.service:app --host 127.0.0.1 --port 8000",
+    "test": "node --test tests/js/*.test.js",
     "test:python": "PYTHONPATH=. python3 -m unittest discover -s tests/python",
-    "data:generate": "python3 src/ml/generate_data.py",
-    "ml:train": "PYTHONPATH=src/ml python3 src/ml/score_dispute.py",
-    "ml:evaluate": "PYTHONPATH=src/ml python3 src/ml/evaluate.py"
+    "data:generate": "python3 -m src.ml.generate_data",
+    "ml:train": "python3 -m src.ml.train",
+    "ml:evaluate": "python3 -m src.ml.evaluate",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1"
   }
 }

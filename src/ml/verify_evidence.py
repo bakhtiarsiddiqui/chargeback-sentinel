@@ -10,13 +10,20 @@ from typing import Callable, Dict, List, Tuple
 
 Rule = Tuple[str, Callable[[dict], bool]]
 
+def geo_match(record: dict) -> bool:
+    ip, billing = record.get("cardholder_ip_country"), record.get("billing_country")
+    if ip and billing:
+        return ip == billing
+    return record.get("ip_country_matches_billing_country") is True
+
+
 EVIDENCE_RULES: List[Rule] = [
     ("3DS authentication proof", lambda record: bool(record.get("three_ds_authenticated"))),
     ("AVS/CVV match", lambda record: bool(record.get("avs_match")) and bool(record.get("cvv_match"))),
     ("Device history", lambda record: int(record.get("previous_txns_from_device", 0)) >= 1),
     (
         "Geo-consistency",
-        lambda record: record.get("cardholder_ip_country") == record.get("billing_country"),
+        geo_match,
     ),
     ("Customer history", lambda record: int(record.get("customer_txn_history_count", 0)) >= 1),
 ]

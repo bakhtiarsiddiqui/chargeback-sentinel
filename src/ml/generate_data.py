@@ -346,6 +346,23 @@ def stratified_split(
 
     for split_name in splits:
         rng.shuffle(splits[split_name])
+    # Keep identical transformed inputs together without moving class or edge quotas.
+    if __package__:
+        from .features import record_to_features
+    else:
+        from features import record_to_features
+    key = lambda row: tuple(record_to_features(row))
+    frequency = Counter(key(row) for row in records)
+    train = splits["train"]
+    train_keys = {key(row) for row in train}
+    for name in ("val", "test"):
+        for i, row in enumerate(splits[name]):
+            if key(row) in train_keys:
+                j = next(j for j, other in enumerate(train)
+                         if other["label"] == row["label"]
+                         and other["is_edge_case"] == row["is_edge_case"]
+                         and frequency[key(other)] == 1)
+                splits[name][i], train[j] = train[j], row
     return splits
 
 

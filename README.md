@@ -1,240 +1,62 @@
-# Chargeback Sentinel 🛡️
+# Chargeback Sentinel
 
-[![CI Pipeline](https://github.com/bakhtiarsiddiqui/chargeback-sentinel/actions/workflows/ci.yml/badge.svg)](https://github.com/bakhtiarsiddiqui/chargeback-sentinel/actions)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Node.js Version](https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen.svg)](https://nodejs.org/)
-[![Python Version](https://img.shields.io/badge/python-%3E%3D3.10-blue.svg)](https://www.python.org/)
-[![Security: PCI--DSS Compliant](https://img.shields.io/badge/Security-PCI--DSS--Ready-blueviolet)](SECURITY.md)
+An AI-assisted decision-support platform for evaluating payment disputes.
 
-> **Enterprise-Grade AI Chargeback Risk & Evidence Verification Platform.**  
-> Multi-agent orchestration combining pre-transaction risk scoring, evidence verification, live ML win-probability inference, and automated defense narrative generation.
+[Open Live Demo](https://chargeback-sentinel-bakhtiar.vercel.app) · [View Architecture](docs/architecture.md) · [View Source Code](https://github.com/bakhtiarsiddiqui/chargeback-sentinel/tree/feat/razorpay-ai-builders-production) · [Model Evaluation](https://chargeback-sentinel-bakhtiar.vercel.app/#evaluation) · [Limitations](#limitations)
 
----
+Choose **Strong evidence** and click **Run AI Analysis**. Even with a favorable model score, the ₹6,499 case triggers mandatory human review. Check the evidence, inspect the draft, record a demo decision and open the audit trail. The free backend may take a minute to wake up.
 
-## 📋 Table of Contents
-- [Executive Overview](#-executive-overview)
-- [Key Features](#-key-features)
-- [System Architecture](#-system-architecture)
-- [Repository Structure](#-repository-structure)
-- [Quick Start](#-quick-start)
-- [Machine Learning Pipeline](#-machine-learning-pipeline)
-- [API Reference Summary](#-api-reference-summary)
-- [Security & Compliance](#-security--compliance)
-- [Governance & Contributing](#-governance--contributing)
-- [License](#-license)
+![Desktop dispute overview](docs/screenshots/overview.png)
 
----
+## Merchant workspace
 
-## 🎯 Executive Overview
+[Open merchant payments](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html) or [ask Tom about a missing delivery record](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html?store=CB-1003#tom). Review a payment, see the reported chargeback reason, check the response window and prepare a draft for human review. Each of nine stores has a separate synthetic ledger.
 
-Chargeback Sentinel is an enterprise defense-only dispute engine designed for high-volume merchants, payment facilitators, and fintech platforms. 
+Drag **Tom** to move the chat button. Select its microphone, choose **Enable Hey Tom** and grant permission. Say “Hey Tom, give me a weekly summary” or “Hey Tom, give me a monthly summary”. A closed chat stays closed during spoken replies. Open Tom to see the text. Tom runs only inside the merchant workspace. Switching apps or tabs, minimizing the browser or leaving the page stops voice. Enable it again when you return. Supported browsers may send audio to a speech service. Use a private place and keep sensitive details out of chat.
 
-Chargeback Sentinel currently runs deterministic 3DS/AVS/CVV evidence verification and heuristic scoring live in production. A separate, explainable Logistic Regression model is trained and evaluated (see `ml:train` / `ml:evaluate`) and is being integrated into the live pipeline.
+The public app uses a local intent model, deterministic ledger totals and browser speech. The [integration guide](docs/MERCHANT_WORKSPACE.md) covers date boundaries, the optional authenticated read-only Razorpay connector and the disabled paid voice path. No real merchant is connected to the demo.
 
----
+![Merchant workspace](docs/screenshots/merchant.png)
 
-## ✨ Key Features
+## How it works
 
-- **🤖 Multi-Agent Orchestration**: Four specialized agents (TransactionRisk, EvidenceVerification, DisputeWinProbability, ResponseNarrative) coordinated by `OrchestratorAgent` with full audit trail.
-- **⚡ Automated Dispute Risk Scoring**: Predict win probabilities based on 13 financial and behavioral signals via live FastAPI ML microservice.
-- **🔍 Deterministic Evidence Verification**: Check 3DS 2.0 authentication, AVS/CVV matching, device fingerprinting, and geo-location consistency.
-- **📊 Margin-Aware Recovery Calculator**: Balance expected dispute recovery values against analyst review costs (INR ₹150 + labor).
-- **📝 Automated Response Narrative Generator**: Generate merchant defense narratives with evidence citations and submission checklists.
-- **🛡️ Assistive Governance Mode**: Flags high-value (≥ ₹5,000) or low-confidence (< 60% win probability) cases for human analyst approval.
-- **🖥️ Analyst Copilot Dashboard**: Real-time web interface with multi-agent audit timeline and pipeline execution.
-- **⚙️ Enterprise-Ready CI/CD**: Pre-configured GitHub Actions, Makefile automation, unit test suites, and audit logs.
+Express loads one of nine synthetic records. Deterministic checks highlight transaction risk and missing documents. A private FastAPI service scores the case with a fitted, sigmoid-calibrated XGBoost ensemble. The server generates a draft and records five stages with timestamps, outcomes and review reasons. Missing inference leaves the ML field empty and marks the run partial.
 
----
+The demo uses templates for narratives. The heuristic score remains separate from ML inference. Decisions exist only in the current page and never go to a payment network.
 
-## 🏗️ System Architecture
+## Local setup
 
-```mermaid
-graph LR
-    subgraph Node.js Express API :3000
-        ORC[OrchestratorAgent]
-        TRA[TransactionRiskAgent]
-        EVA[EvidenceVerificationAgent]
-        RNA[ResponseNarrativeAgent]
-        ORC --> TRA
-        ORC --> EVA
-        ORC --> RNA
-    end
-    subgraph Python FastAPI :8000
-        D[Python ML Scorer Model - trained offline, not yet wired to live API]
-    end
-    UI[Analyst Dashboard] -->|POST /api/case/process| ORC
-    ORC -->|HTTP POST /score| D
-    D -->|winProbability| ORC
+Use Node 22 and Python 3.11. On macOS, XGBoost requires OpenMP (brew install libomp). Run from the repository root.
+
+```sh
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+npm ci
+npm run ml:train
+npm run ml:evaluate
+npm run start:ml
 ```
 
-**Two-Process Architecture**: The live pipeline requires both the Node.js Express server (`:3000`) and the Python FastAPI ML microservice (`:8000`). If the ML service is offline, the orchestrator gracefully falls back to the JS heuristic scorer.
+Keep that terminal open. Run **npm start** in another terminal and visit http://127.0.0.1:3000. Python listens on loopback port 8000. For an isolated Linux build use **docker build -t sentinel .** then **docker run --rm -p 127.0.0.1:3000:10000 sentinel**.
 
-See [docs/architecture.md](docs/architecture.md) for the full sequence diagram and agent responsibilities.
+The three synthetic splits are checked in. **npm run data:generate** regenerates them deterministically. From the activated environment, train before running the tests.
 
----
-
-## 📂 Repository Structure
-
-```
-chargeback-sentinel/
-├── .github/
-│   ├── ISSUE_TEMPLATE/
-│   │   ├── bug_report.md
-│   │   └── feature_request.md
-│   ├── PULL_REQUEST_TEMPLATE.md
-│   └── workflows/
-│       └── ci.yml
-├── docs/
-│   ├── api_reference.md
-│   ├── architecture.md
-│   └── ml_pipeline.md
-├── src/
-│   ├── engine/
-│   │   ├── engine.js                # Core JS domain & evaluation logic
-│   │   ├── orchestrator.js          # Multi-agent OrchestratorAgent
-│   │   ├── transactionRiskAgent.js  # Pre-transaction risk agent
-│   │   └── mlAdapter.js             # camelCase → snake_case ML feature bridge
-│   ├── ml/
-│   │   ├── features.py              # Feature transformation pipeline
-│   │   ├── generate_data.py         # Stratified synthetic data generator
-│   │   ├── score_dispute.py         # Logistic regression model trainer
-│   │   ├── evaluate.py              # Held-out model evaluator
-│   │   ├── service.py               # FastAPI ML microservice (DisputeWinProbabilityAgent)
-│   │   └── verify_evidence.py       # Deterministic evidence checker
-│   ├── public/                      # Web Dashboard UI (HTML/CSS/JS)
-│   └── server/
-│       └── server.js                # Node.js REST API server
-├── data/
-│   ├── disputes.json            # Sample dispute records
-│   └── ml/                      # Train/Val/Test CSV splits
-├── tests/
-│   ├── js/
-│   │   ├── engine.test.js           # Node.js unit tests
-│   │   └── orchestrator.test.js     # Multi-agent orchestrator tests
-│   └── python/                      # Python ML test suites
-├── .env.example
-├── .gitignore
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-├── LICENSE
-├── Makefile                     # Enterprise task runner
-├── README.md
-├── package.json
-├── requirements.txt
-└── SECURITY.md
+```sh
+npm test
+npm run test:python
+npx playwright install chromium
+npm run test:e2e
 ```
 
----
+## Limitations
 
-## 🚀 Quick Start
+The 50,000 rows encode synthetic rules. Refund status reveals one class. On 7,500 held-out rows, weighted F1 is 0.8878 and the win Brier score is 0.09095. No real Razorpay data was used. The UI checks evidence flags and filenames only. Use synthetic fixture IDs exclusively. The demo supplies no durable case storage, authentication, real card processing or regulated workflow.
 
-### 1. Prerequisites
-- **Node.js**: `>= 20.0.0`
-- **Python**: `>= 3.10`
+## Reviewer resources
 
-### 2. Installation
-Clone the repository and install dependencies:
-```bash
-git clone https://github.com/bakhtiarsiddiqui/chargeback-sentinel.git
-cd chargeback-sentinel
-make install
-```
-
-### 3. Train ML Model (required for live ML scoring)
-```bash
-make generate-data
-make train-ml
-```
-
-### 4. Run Services
-
-**Option A — API server only** (heuristic fallback if ML service is offline):
-```bash
-make start
-```
-
-**Option B — Full multi-agent pipeline** (both services):
-```bash
-# Terminal 1: ML microservice
-make start-ml
-
-# Terminal 2: API server & dashboard
-make start
-
-# Or start both together:
-make start-all
-```
-
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000), select a dispute, and click **Run Multi-Agent Pipeline**.
-
-### 5. Run Test Suites
-```bash
-make test
-```
-
----
-
-## 🤖 Machine Learning Pipeline
-
-### Data Generation
-Generates 1,200 synthetic dispute records stratified across `won`, `lost`, and `not_contested` labels with 24 tagged edge cases:
-```bash
-make generate-data
-```
-
-### Model Training
-Trains the explainable Logistic Regression model:
-```bash
-make train-ml
-```
-
-### Evaluation
-Evaluates precision, recall, weighted F1 score, and false-positive cost on held-out test splits:
-```bash
-make eval-ml
-```
-
----
-
-## 📡 API Reference Summary
-
-| Endpoint | Method | Description |
-| :--- | :--- | :--- |
-| `/api/case/process` | `POST` | Run full multi-agent orchestration pipeline |
-| `/health` | `GET` | System health check and ISO timestamp |
-| `/api/disputes` | `GET` | Priority dispute queue with live win scoring |
-| `/api/disputes/:id` | `GET` | Single dispute deep-dive with draft response & audit trail |
-| `/api/metrics` | `GET` | Global precision, recall, expected value, & false-positive metrics |
-| `/score-dispute` | `POST` | Calculate win probability for raw dispute payload |
-| `/verify-evidence` | `POST` | Validate evidence completeness and risk flags |
-| `/draft-response` | `POST` | Generate merchant defense narrative and submission checklist |
-
-*For detailed API payload schemas (including Python FastAPI `/score`), see [docs/api_reference.md](docs/api_reference.md).*
-
----
-
-## ⚠️ Known Limitations
-
-- **Synthetic Training Data**: The ML model is trained on 1,200 stratified synthetic dispute records — not live production chargeback data.
-- **Two-Process Requirement**: Live ML scoring requires both the Node.js server and Python FastAPI microservice running simultaneously.
-- **Heuristic Fallback**: When the ML microservice is unreachable, win probability falls back to the JS heuristic engine (logged in the audit trail).
-- **Assistive Mode Only**: High-value or low-confidence cases are flagged for human approval; the system does not auto-submit dispute responses.
-
----
-
-## 🔒 Security & Compliance
-
-- **PCI-DSS Compliance**: Designed to operate on tokenized transaction metadata without storing plain-text Primary Account Numbers (PANs) or card security codes (CVVs).
-- **Data Protection**: Never commits environment secrets or live cardholder data. See [SECURITY.md](SECURITY.md) for vulnerability reporting.
-
----
-
-## 🤝 Governance & Contributing
-
-Contributions are welcome! Please review our [CONTRIBUTING.md](CONTRIBUTING.md) guide and adhere to our pull request workflows.
-
----
-
-## 📄 License
-
-Distributed under the MIT License. See [LICENSE](LICENSE) for details.
+- [Two-minute demo](docs/RAZORPAY_DEMO_GUIDE.md) and [submission copy](docs/RAZORPAY_APPLICATION.md)
+- [Readiness audit](docs/RAZORPAY_READINESS_AUDIT.md) and [verification report](docs/RAZORPAY_VERIFICATION_REPORT.md)
+- [Deployment](docs/RAZORPAY_DEPLOYMENT.md), [HTTP contracts](docs/api_reference.md) and [security boundaries](SECURITY.md)
+- [Training and evaluation](docs/ml_pipeline.md) and [evaluation schema](docs/evaluation-schema.md)
+- [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)

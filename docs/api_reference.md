@@ -1,131 +1,40 @@
-# API Reference
+# HTTP reference
 
-The Chargeback Sentinel API runs by default on `http://127.0.0.1:3000`.  
-The Python ML microservice runs on `http://127.0.0.1:8000`.
+Public JSON responses are read-only. Use Content-Type application/json. Analyst POST bodies accept an ID such as {"id":"CB-1001"} or the unchanged fixture fields. With an ID in the path the body can be empty. Only mode "assistive" is accepted. Extra, conflicting and malformed fields are rejected.
 
-## Node.js Express Endpoints
+| Method and route | Response on success |
+| --- | --- |
+| GET /health | API status, service, version and date |
+| GET /ready | Proxied FastAPI readiness with modelLoaded, modelType, version and service. 503 when unavailable |
+| GET /api/ml-health | Same health metadata or 200 with offline status and modelLoaded false |
+| GET /api/disputes | queue of three fixture records with scoring. Query all=true additionally returns disputes containing all nine |
+| GET /api/disputes/:id | dispute, verification, scoring, draft and rule auditTrail strings |
+| GET /api/metrics | simulated metrics and baseline for final three fixture outcomes |
+| POST /score-dispute | source heuristic, disputeId, legacy winProbability rule score, expectedRecovery, contestCost, decision, reasonCodes and evidence |
+| POST /verify-evidence | completenessScore, sufficient, missingItems, requiredItems, riskFlags |
+| POST /draft-response | draftText, citations, submissionChecklist |
+| POST /api/case/process or /api/case/:id/process | caseId, runId, mode, status, requiresHumanApproval, reviewReasons, transactionRisk, evidence, mlScoring, heuristicScoring, draft and auditTrail. Partial status means mlScoring.winProbability is null and error is populated. A successful score includes modelType, version and source |
+| GET /api/model/evaluation | [Versioned evaluation](evaluation-schema.md) |
 
-### 1. `GET /health`
-Returns system status and timestamp.
+The normal response is 200. Error responses use an error string for 400 invalid, 403 origin, 404 unknown case or route, 413 over 8 KiB, 415 media type, 429 budget and 500 processing failure. The readiness failure uses the health shape. There are no approval mutations.
+
+## Private Python API
+
+GET /health reports liveness and modelLoaded. GET /ready returns 503 until the model passes validation. GET /api/model/evaluation returns the same schema as above. POST /score returns agent, modelType, version, synthetic dataNotice and winProbability. Invalid fields return 422 with error. Missing or failed inference returns 503 with detail.
+
+Required JSON numbers are txn_amount in (0, 10000000] and whole counts previous_txns_from_device, customer_txn_history_count, customer_disputed_before_count in [0, 100000]. Required booleans are device_id_match, cvv_match, avs_match, is_first_time_customer, delivery_address_match_billing, three_ds_authenticated and refund_issued. Provide ip_country_matches_billing_country or the two uppercase two-letter strings cardholder_ip_country and billing_country. Reject disagreement. Optional completeness_score in [0,1] is recomputed. Other fields are forbidden.
+
+## Merchant workspace
+
+| Route | Behavior |
+| --- | --- |
+| GET /api/merchant/config | Public capabilities and available synthetic stores |
+| GET /api/merchant/ledger | Selected demo store via store query, or the authenticated merchant snapshot |
+| POST /api/merchant/tom | Payment-scoped question, follow-up or calendar summary. Returns answer text, source and optional topic |
+| POST /api/merchant/voice | Disabled by default. Private WebRTC offer negotiation requires sign-in, enabled billing integration and a matching snapshot |
+
+See [merchant configuration and payloads](MERCHANT_WORKSPACE.md). Example demo POST body for Tom follows.
+
 ```json
-{
-  "status": "ok",
-  "service": "chargeback-sentinel-api",
-  "version": "1.0.0",
-  "date": "2026-08-31T15:00:00.000Z"
-}
+{"store":"CB-1003","payment":"pay_demo1003000","dispute":"CB-1003","message":"Give me this month's transaction summary"}
 ```
-
-### 2. `GET /api/disputes`
-Returns priority disputes queued for analyst review with real-time scoring.
-
-### 3. `GET /api/metrics`
-Returns global performance metrics (Precision, Recall, F1 score, False Positive cost, Expected Value recovered).
-
-### 4. `GET /api/disputes/:id`
-Returns a single dispute with verification, scoring, draft response, and audit trail.
-
-### 5. `POST /api/case/process`
-Runs the full multi-agent orchestration pipeline for a dispute.
-
-**Request Body** (dispute fields + optional `mode`):
-```json
-{
-  "id": "FD-00001",
-  "amount": 4500,
-  "disputeType": "fraudulent_transaction",
-  "threeDsAuthenticated": true,
-  "ipCountryMatch": true,
-  "deviceFingerprintMatch": true,
-  "mode": "assistive"
-}
-```
-
-**Response**:
-```json
-{
-  "caseId": "FD-00001",
-  "mode": "assistive",
-  "requiresHumanApproval": false,
-  "transactionRisk": {
-    "agent": "TransactionRiskAgent",
-    "riskScore": 0.15,
-    "decision": "allow",
-    "flags": []
-  },
-  "evidence": { "sufficient": true, "completenessScore": 0.95, "missingItems": [] },
-  "mlScoring": {
-    "winProbability": 0.82,
-    "agent": "DisputeWinProbabilityAgent",
-    "modelType": "LogisticRegression (scikit-learn)"
-  },
-  "heuristicScoring": { "winProbability": 0.78, "decision": "contest" },
-  "draft": { "draftText": "...", "citations": [], "submissionChecklist": [] },
-  "auditTrail": [
-    {
-      "agent": "TransactionRiskAgent",
-      "status": "success",
-      "summary": "Assessed pre-txn risk score 0.15 (allow).",
-      "timestamp": "2026-08-31T15:00:00.000Z"
-    }
-  ]
-}
-```
-
-### 6. `POST /score-dispute`
-Scores a single dispute record using the JS heuristic engine.
-
-### 7. `POST /verify-evidence`
-Returns missing evidence items, risk flags, and evidence completeness score.
-
-### 8. `POST /draft-response`
-Generates a merchant defense narrative and submission checklist.
-
----
-
-## Python FastAPI ML Microservice Endpoints
-
-Start with `npm run start:ml` or `make start-ml`.
-
-### 1. `GET /health`
-```json
-{
-  "status": "ok",
-  "service": "DisputeWinProbabilityAgent",
-  "modelLoaded": true
-}
-```
-
-### 2. `POST /score`
-Accepts snake_case `DisputeFeatures` and returns win probability from the trained scikit-learn model.
-
-**Request Body**:
-```json
-{
-  "txn_amount": 4500.0,
-  "previous_txns_from_device": 2.0,
-  "customer_txn_history_count": 3.0,
-  "customer_disputed_before_count": 0.0,
-  "device_id_match": true,
-  "cvv_match": true,
-  "avs_match": true,
-  "is_first_time_customer": false,
-  "delivery_address_match_billing": true,
-  "three_ds_authenticated": true,
-  "refund_issued": false,
-  "ip_country_matches_billing_country": true,
-  "completeness_score": 0.95
-}
-```
-
-**Response**:
-```json
-{
-  "winProbability": 0.8234,
-  "agent": "DisputeWinProbabilityAgent",
-  "modelType": "LogisticRegression (scikit-learn)",
-  "dataNotice": "Trained on synthetic data."
-}
-```
-
-**Graceful Fallback**: If the ML microservice is offline, `OrchestratorAgent` catches the connection error and falls back to the JS heuristic scorer, logging a warning in the audit trail.

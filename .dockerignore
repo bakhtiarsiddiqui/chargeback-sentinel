@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!start.sh
+!package*.json
+!requirements.txt
+!data/
+!src/
+**/__pycache__
+**/.env*

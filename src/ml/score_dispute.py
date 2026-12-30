@@ -2,7 +2,7 @@
 """
 Chargeback Sentinel – Calibrated XGBoost Model Trainer & Scorer (src/ml/score_dispute.py)
 ---------------------------------------------------------------------------------------
-Trains a production-grade Calibrated XGBoost Classifier for dispute win-probability scoring.
+Trains a synthetic-data Calibrated XGBoost Classifier for dispute win-probability scoring.
 
 Key Requirements:
   1. Input Schema: 13 snake_case features (FEATURE_NAMES).
@@ -37,7 +37,7 @@ DEFAULT_MODEL_PATH = Path("model.pkl")
 
 # ─── Custom scikit-learn wrapper for string labels + XGBoost ──────────────────
 
-class StringLabelXGBClassifier(BaseEstimator, ClassifierMixin):
+class StringLabelXGBClassifier(ClassifierMixin, BaseEstimator):
     """
     Scikit-learn compatible estimator wrapping XGBClassifier to seamlessly handle
     string target labels ('won', 'lost', 'not_contested') inside CalibratedClassifierCV.
@@ -59,6 +59,8 @@ class StringLabelXGBClassifier(BaseEstimator, ClassifierMixin):
         self.colsample_bytree = colsample_bytree
         self.random_state = random_state
 
+    def fit(self, X: Any, y: Any) -> StringLabelXGBClassifier:
+        self.scaler = StandardScaler().fit(X)
         self.label_encoder = LabelEncoder()
         self.xgb = XGBClassifier(
             n_estimators=self.n_estimators,
@@ -67,22 +69,22 @@ class StringLabelXGBClassifier(BaseEstimator, ClassifierMixin):
             subsample=self.subsample,
             colsample_bytree=self.colsample_bytree,
             random_state=self.random_state,
+            n_jobs=1,
             eval_metric="mlogloss",
             objective="multi:softprob",
         )
 
-    def fit(self, X: Any, y: Any) -> StringLabelXGBClassifier:
         y_encoded = self.label_encoder.fit_transform(y)
         self.classes_ = self.label_encoder.classes_
-        self.xgb.fit(X, y_encoded)
+        self.xgb.fit(self.scaler.transform(X), y_encoded)
         return self
 
     def predict(self, X: Any) -> np.ndarray:
-        y_pred = self.xgb.predict(X)
+        y_pred = self.xgb.predict(self.scaler.transform(X))
         return self.label_encoder.inverse_transform(y_pred)
 
     def predict_proba(self, X: Any) -> np.ndarray:
-        return self.xgb.predict_proba(X)
+        return self.xgb.predict_proba(self.scaler.transform(X))
 
 
 # ─── Training Pipeline Builder ────────────────────────────────────────────────
@@ -118,7 +120,6 @@ def train_model(
 
     pipeline = Pipeline(
         steps=[
-            ("scaler", StandardScaler()),
             ("classifier", calibrated_classifier),
         ]
     )
@@ -148,7 +149,7 @@ def feature_importances(model: Pipeline) -> List[Tuple[str, float]]:
 def print_feature_importances(model: Pipeline) -> None:
     print("Synthetic dataset notice: trained on synthetic noisy dispute labels.")
     print("\nCalibrated XGBoost Feature Importances (averaged across 5 calibration folds):")
-    print(f"{'Feature Name':<38} {'Gini Importance':>16}")
+    print(f"{'Feature Name':<38} {'Gain importance':>16}")
     print("-" * 56)
     for feature_name, importance in feature_importances(model):
         print(f"{feature_name:<38} {importance:>16.4f}")
@@ -169,9 +170,9 @@ def predict_win_probability(model: Pipeline, record: dict) -> float:
     elif hasattr(model, "classes_"):
         classes = list(model.classes_)
     else:
-        classes = LABEL_ORDER
+        raise ValueError("Missing fitted classes")
 
-    won_index = classes.index("won") if "won" in classes else 0
+    won_index = classes.index("won")
     return float(probabilities[won_index])
 
 
@@ -188,6 +189,7 @@ def main() -> None:
     joblib.dump(
         {
             "model": model,
+            "version": "xgb-v1-" + args.method,
             "feature_names": FEATURE_NAMES,
             "label_order": LABEL_ORDER,
             "synthetic_data_notice": "Trained on synthetic noisy dispute labels — Calibrated XGBoost Classifier.",
@@ -199,4 +201,5 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from src.ml.score_dispute import main as train_cli
+    train_cli()

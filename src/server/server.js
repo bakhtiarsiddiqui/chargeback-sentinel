@@ -1,207 +1,229 @@
+import { merchantRouter } from "./merchant.js";
 import express from "express";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import disputes from "../../data/disputes.json" with { type: "json" };
 import {
   draftResponse,
   evaluateDisputes,
   normalizeDispute,
   scoreDispute,
-  verifyEvidence
+  verifyEvidence,
 } from "../engine/engine.js";
 import { runCasePipeline } from "../engine/orchestrator.js";
+import { requestModel } from "../engine/mlAdapter.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || "http://127.0.0.1:8000";
-
+const cases = disputes.map(normalizeDispute);
+const queue = cases.map((d) => ({ ...d, scoring: scoreDispute(d) }));
+const heldOut = cases.slice(-3);
+const allowed = new Set(
+  (process.env.ALLOWED_ORIGINS || "").split(",").filter(Boolean),
+);
 const app = express();
-const port = process.env.PORT || 3000;
-const host = process.env.HOST || "127.0.0.1";
-
-const normalizedDisputes = disputes.map(normalizeDispute);
-const heldOutDisputes = normalizedDisputes.slice(-3);
-const queueDisputes = normalizedDisputes.slice(0, 3);
-
-app.use(express.json());
-app.use(express.static(path.join(__dirname, "../public")));
-
-app.get("/health", (_req, res) => {
+app.disable("x-powered-by");
+app.use((req, res, next) => {
+  res.set(
+    "Content-Security-Policy",
+    "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; object-src 'none'",
+  );
+  res.set("X-Content-Type-Options", "nosniff");
+  res.set("Referrer-Policy", "no-referrer");
+  const origin = req.get("Origin");
+  if (
+    origin &&
+    origin !== "https://" + req.get("host") &&
+    origin !== "http://" + req.get("host")
+  ) {
+    if (!allowed.has(origin))
+      return res.status(403).json({ error: "Origin denied" });
+    res.vary("Origin").set("Access-Control-Allow-Origin", origin);
+    res.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.set("Access-Control-Allow-Headers", "Content-Type");
+  }
+  if (req.method === "OPTIONS") return res.sendStatus(204);
+  next();
+});
+app.use(express.static(fileURLToPath(new URL("../public", import.meta.url))));
+app.use((req, res, next) => {
+  const started = Date.now();
+  res.set("Cache-Control", "no-store");
+  res.on("finish", () =>
+    console.log(
+      JSON.stringify({
+        method: req.method,
+        route: req.route?.path,
+        status: res.statusCode,
+        elapsedMs: Date.now() - started,
+      }),
+    ),
+  );
+  next();
+});
+app.get("/health", (_req, res) =>
   res.json({
     status: "ok",
     service: "chargeback-sentinel-api",
     version: "1.0.0",
-    date: new Date().toISOString()
-  });
-});
-
-app.get("/api/ml-health", async (_req, res) => {
+    date: new Date().toISOString(),
+  }),
+);
+app.get(["/api/ml-health", "/ready"], async (req, res) => {
   try {
-    const mlRes = await fetch(`${ML_SERVICE_URL}/health`);
-    if (!mlRes.ok) {
-      res.json({ status: "offline", modelLoaded: false });
-      return;
-    }
-    const data = await mlRes.json();
-    res.json(data);
+    const health = await requestModel("/ready");
+    if (health.modelLoaded === true) return res.json(health);
   } catch {
-    res.json({ status: "offline", modelLoaded: false });
+    /* respond with redacted state */
   }
+  res
+    .status(req.path === "/ready" ? 503 : 200)
+    .json({ status: "offline", modelLoaded: false });
 });
-
 app.get("/api/disputes", (req, res) => {
-  const queue = queueDisputes.map((dispute) => {
-    const scoring = scoreDispute(dispute);
-    return {
-      ...dispute,
-      scoring
-    };
-  });
-
-  if (req.query?.all === "true") {
-    const disputesList = normalizedDisputes.map((dispute) => {
-      const scoring = scoreDispute(dispute);
-      return {
-        ...dispute,
-        scoring
-      };
-    });
-    res.json({ queue, disputes: disputesList });
-    return;
-  }
-
-  res.json({ queue });
-});
-
-app.get("/api/metrics", (_req, res) => {
-  const metrics = evaluateDisputes(heldOutDisputes);
-  const contestAllFalsePositiveCost = heldOutDisputes
-    .filter((dispute) => dispute.outcome !== "won")
-    .reduce((sum, dispute) => sum + 150 + dispute.analystReviewMinutes * 8, 0);
-
+  if (
+    Object.keys(req.query).some((k) => k !== "all") ||
+    ![undefined, "true", "false"].includes(req.query.all)
+  )
+    return res.status(400).json({ error: "Expected all=true or all=false" });
   res.json({
-    metrics,
+    queue: queue.slice(0, 3),
+    disputes: req.query.all === "true" ? queue : undefined,
+  });
+});
+app.get("/api/metrics", (_req, res) =>
+  res.json({
+    metrics: evaluateDisputes(heldOut),
+    source: "simulation",
     baseline: {
       strategy: "contest_all",
-      falsePositiveCost: Math.round(contestAllFalsePositiveCost * 100) / 100
-    }
-  });
-});
-
-app.post("/score-dispute", (req, res) => {
-  const dispute = normalizeDispute(req.body);
-  res.json(scoreDispute(dispute));
-});
-
-app.post("/verify-evidence", (req, res) => {
-  const dispute = normalizeDispute(req.body);
-  res.json(verifyEvidence(dispute));
-});
-
-app.post("/draft-response", (req, res) => {
-  const dispute = normalizeDispute(req.body);
-  const verification = verifyEvidence(dispute);
-  res.json(draftResponse(dispute, verification));
-});
-
-app.post("/api/case/process", async (req, res) => {
-  try {
-    const mode = req.body.mode || "assistive";
-    const result = await runCasePipeline(req.body, { mode });
-    res.json(result);
-  } catch (error) {
-    console.error("Multi-Agent Orchestrator Error:", error);
-    res.status(500).json({ error: "Failed to run multi-agent case pipeline", detail: String(error.message || error) });
-  }
-});
-
-app.post("/api/case/:id/process", async (req, res) => {
-  const dispute = normalizedDisputes.find((item) => item.id === req.params.id);
-  if (!dispute) {
-    res.status(404).json({ error: "Dispute not found" });
-    return;
-  }
-
-  try {
-    const result = await runCasePipeline(dispute, { mode: req.body?.mode || "assistive" });
-    res.json(result);
-  } catch (error) {
-    console.error("Multi-Agent Orchestrator Error:", error);
-    res.status(500).json({ error: "Failed to run multi-agent case pipeline", detail: String(error.message || error) });
-  }
-});
-
+      falsePositiveCost: heldOut
+        .filter((d) => d.outcome !== "won")
+        .reduce((sum, d) => sum + 150 + d.analystReviewMinutes * 8, 0),
+    },
+  }),
+);
 app.get("/api/disputes/:id", (req, res) => {
-  const dispute = normalizedDisputes.find((item) => item.id === req.params.id);
-  if (!dispute) {
-    res.status(404).json({ error: "Dispute not found" });
-    return;
-  }
-
-  const verification = verifyEvidence(dispute);
+  const dispute = cases.find((d) => d.id === req.params.id);
+  if (!dispute) return res.status(404).json({ error: "Dispute not found" });
   const scoring = scoreDispute(dispute);
-  const draft = draftResponse(dispute, verification);
-
+  const verification = scoring.evidence;
   res.json({
     dispute,
     verification,
     scoring,
-    draft,
+    draft: draftResponse(dispute, verification),
     auditTrail: [
-      `Ingested dispute ${dispute.id} — ${dispute.disputeType}, ${dispute.amount} ${dispute.currency}`,
-      verification.missingItems.length === 0
-        ? "Evidence check: all required items present"
-        : `Evidence check: ${verification.missingItems.length} item(s) missing (${verification.missingItems.join(", ")})`,
-      `Contest scoring: ${Math.round(scoring.winProbability * 100)}% win probability, expected recovery ${scoring.expectedRecovery} ${dispute.currency}`,
-      `Decision: ${scoring.decision.replaceAll("_", " ")}`
-    ]
+      `Loaded ${dispute.id}`,
+      `${verification.missingItems.length} missing items`,
+      `Heuristic score ${scoring.winProbability}`,
+      scoring.decision,
+    ],
+  });
+});
+app.get("/api/model/evaluation", async (_req, res) => {
+  try {
+    const data = await requestModel("/api/model/evaluation");
+    if (
+      data.schemaVersion?.startsWith("1.") &&
+      data.evaluation?.status === "success"
+    )
+      return res.json(data);
+  } catch {
+    /* evaluation availability is independent of liveness */
+  }
+  res.json({
+    schemaVersion: "1.0",
+    evaluation: { status: "unavailable", reason: "Evaluation unavailable" },
   });
 });
 
-/**
- * GET /api/model/evaluation
- * Versioned ML evaluation endpoint (schema 1.0).
- * Proxies to the Python ML microservice. Returns a clean unavailable
- * response if the ML service is offline — the rest of the app keeps working.
- *
- * Backward-compatibility note:
- *   - This is a NEW additive endpoint. GET /api/metrics is unchanged.
- *   - Existing consumers of /api/metrics must not be modified.
- */
-app.get("/api/model/evaluation", async (_req, res) => {
-  try {
-    const mlRes = await fetch(`${ML_SERVICE_URL}/api/model/evaluation`);
-    if (!mlRes.ok) {
-      const errorText = await mlRes.text().catch(() => "Unknown error");
-      res.status(mlRes.status).json({
-        schemaVersion: "1.0",
-        evaluation: {
-          status: "error",
-          reason: `ML service returned HTTP ${mlRes.status}: ${errorText}`
-        }
-      });
-      return;
-    }
-    const data = await mlRes.json();
-    res.json(data);
-  } catch (err) {
-    // ML service offline — return well-formed unavailable response
-    res.status(200).json({
-      schemaVersion: "1.0",
-      evaluation: {
-        status: "unavailable",
-        reason: "ML microservice is not reachable. Start it with `npm run start:ml`."
-      }
-    });
-  }
+// One process-wide budget also protects the service behind a reverse proxy.
+// No trust in user-supplied forwarding headers. Identical concurrent runs share work.
+let remaining = 90;
+setInterval(() => {
+  remaining = 90;
+}, 60000).unref();
+const running = new Map();
+function fixture(req, res, next) {
+  if (--remaining < 0)
+    return res
+      .status(429)
+      .set("Retry-After", "60")
+      .json({ error: "Request limit reached. Try again in one minute." });
+  const body = req.body ?? {};
+  if (!req.is("application/json") && req.body !== undefined)
+    return res.status(415).json({ error: "JSON required" });
+  const id = req.params.id ?? body.id;
+  if (Array.isArray(body) || typeof id !== "string" || !/^CB-\d{4}$/.test(id))
+    return res.status(400).json({ error: "Provide a synthetic case ID" });
+  const d = cases.find((x) => x.id === id);
+  if (!d) return res.status(404).json({ error: "Dispute not found" });
+  // Accept legacy full fixture objects, never arbitrary payment metadata.
+  if (
+    Object.entries(body).some(([k, v]) =>
+      k === "mode"
+        ? v !== "assistive"
+        : !Object.hasOwn(d, k) || !isDeepStrictEqual(d[k], v),
+    )
+  )
+    return res
+      .status(400)
+      .json({ error: "Use an unchanged synthetic case in assistive mode" });
+  res.locals.dispute = d;
+  next();
+}
+app.use((req, res, next) => {
+  if (
+    req.method === "POST" &&
+    (req.headers["transfer-encoding"] ||
+      Number(req.get("content-length")) > 0) &&
+    !req.is("application/json")
+  )
+    return res.status(415).json({ error: "JSON required" });
+  next();
+});
+app.use("/api/merchant/voice", express.json({ limit: "32kb", inflate: false }));
+app.use(express.json({ limit: "8kb", inflate: false }));
+app.use("/api/merchant", merchantRouter());
+for (const [path, handler] of Object.entries({
+  "/score-dispute": scoreDispute,
+  "/verify-evidence": verifyEvidence,
+  "/draft-response": draftResponse,
+}))
+  app.post(path, fixture, (_, res) => res.json(handler(res.locals.dispute)));
+
+app.post(
+  ["/api/case/process", "/api/case/:id/process"],
+  fixture,
+  async (_, res) => {
+    const d = res.locals.dispute;
+    if (!running.has(d.id))
+      running.set(
+        d.id,
+        runCasePipeline(d).finally(() => running.delete(d.id)),
+      );
+    const result = await running.get(d.id);
+    console.log(
+      JSON.stringify({
+        runId: result.runId,
+        caseId: d.id,
+        status: result.status,
+        version: result.mlScoring.version,
+      }),
+    );
+    res.json(result);
+  },
+);
+app.use((_req, res) => res.status(404).json({ error: "Unknown route" }));
+app.use((err, _req, res, _next) => {
+  const code = [400, 413, 415].includes(err.status) ? err.status : 500;
+  res.status(code).json({
+    error: code === 500 ? "Unable to complete request" : "Invalid request body",
+  });
 });
 
-const server = app.listen(port, host, () => {
-  console.log(`Chargeback Sentinel API listening on http://${host}:${port}`);
-});
-
-server.on("error", (error) => {
-  console.error("Failed to start server", error);
-  process.exitCode = 1;
-});
+const server = app.listen(
+  Number(process.env.PORT || 3000),
+  process.env.HOST || "127.0.0.1",
+);
+server.requestTimeout = 15000;
+server.headersTimeout = 10000;

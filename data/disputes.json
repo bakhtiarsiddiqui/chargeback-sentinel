@@ -29,7 +29,10 @@
       "delivery_tracking.pdf",
       "customer_email.txt"
     ],
-    "outcome": "won"
+    "outcome": "won",
+    "customerTxnHistoryCount": 8,
+    "previousTxnsFromDevice": 4,
+    "deliveryAddressMatchBilling": true
   },
   {
     "id": "CB-1002",
@@ -60,7 +63,10 @@
       "order_invoice.pdf",
       "refund_ticket.txt"
     ],
-    "outcome": "lost"
+    "outcome": "lost",
+    "customerTxnHistoryCount": 4,
+    "previousTxnsFromDevice": 2,
+    "deliveryAddressMatchBilling": true
   },
   {
     "id": "CB-1003",
@@ -90,7 +96,10 @@
     "evidenceDocs": [
       "order_invoice.pdf"
     ],
-    "outcome": "not_contested"
+    "outcome": "not_contested",
+    "customerTxnHistoryCount": 10,
+    "previousTxnsFromDevice": 2,
+    "deliveryAddressMatchBilling": false
   },
   {
     "id": "CB-1004",
@@ -122,7 +131,10 @@
       "delivery_tracking.pdf",
       "avs_match.txt"
     ],
-    "outcome": "lost"
+    "outcome": "lost",
+    "customerTxnHistoryCount": 3,
+    "previousTxnsFromDevice": 0,
+    "deliveryAddressMatchBilling": false
   },
   {
     "id": "CB-1005",
@@ -155,7 +167,10 @@
       "customer_chat.txt",
       "signed_pod.pdf"
     ],
-    "outcome": "won"
+    "outcome": "won",
+    "customerTxnHistoryCount": 12,
+    "previousTxnsFromDevice": 7,
+    "deliveryAddressMatchBilling": true
   },
   {
     "id": "CB-1006",
@@ -187,7 +202,10 @@
       "delivery_tracking.pdf",
       "refund_receipt.pdf"
     ],
-    "outcome": "not_contested"
+    "outcome": "not_contested",
+    "customerTxnHistoryCount": 1,
+    "previousTxnsFromDevice": 1,
+    "deliveryAddressMatchBilling": true
   },
   {
     "id": "CB-1007",
@@ -219,7 +237,10 @@
       "login_logs.csv",
       "welcome_email.txt"
     ],
-    "outcome": "won"
+    "outcome": "won",
+    "customerTxnHistoryCount": 6,
+    "previousTxnsFromDevice": 3,
+    "deliveryAddressMatchBilling": true
   },
   {
     "id": "CB-1008",
@@ -250,7 +271,10 @@
       "invoice.pdf",
       "support_chat.txt"
     ],
-    "outcome": "lost"
+    "outcome": "lost",
+    "customerTxnHistoryCount": 5,
+    "previousTxnsFromDevice": 2,
+    "deliveryAddressMatchBilling": false
   },
   {
     "id": "CB-1009",
@@ -283,6 +307,9 @@
       "warehouse_scan.txt",
       "signed_pod.pdf"
     ],
-    "outcome": "won"
+    "outcome": "won",
+    "customerTxnHistoryCount": 9,
+    "previousTxnsFromDevice": 6,
+    "deliveryAddressMatchBilling": true
   }
 ]

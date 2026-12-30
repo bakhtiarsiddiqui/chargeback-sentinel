@@ -12,9 +12,9 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Sequence, Tuple
 
 try:
-    from .verify_evidence import verify_evidence as verify_authentication_signals
+    from .verify_evidence import geo_match, verify_evidence as verify_authentication_signals
 except ImportError:
-    from verify_evidence import verify_evidence as verify_authentication_signals
+    from verify_evidence import geo_match, verify_evidence as verify_authentication_signals
 
 
 BOOL_FIELDS = [
@@ -74,7 +74,7 @@ def record_to_features(record: Dict[str, object]) -> List[float]:
     values.extend(1.0 if coerced[field] else 0.0 for field in BOOL_FIELDS)
     values.append(
         1.0
-        if coerced.get("cardholder_ip_country") == coerced.get("billing_country")
+        if geo_match(coerced)
         else 0.0
     )
     values.append(float(verification["completeness_score"]))

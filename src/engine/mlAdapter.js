@@ -1,34 +1,30 @@
-/**
- * ML Feature Adapter (src/engine/mlAdapter.js)
- * ---------------------------------------------
- * Bridges camelCase dispute records to the Python ML service schema.
- * Completeness is computed server-side from authentication signals; this adapter
- * sends raw country fields so geo-match is not inferred as true when both are missing.
- */
-
-export function toMlFeatures(normalizedDispute) {
-  const billingCountry = normalizedDispute.billingCountry || "IN";
-  const ipMatch = Boolean(normalizedDispute.ipCountryMatch);
-  const cardholderIpCountry =
-    normalizedDispute.cardholderIpCountry || (ipMatch ? billingCountry : "AE");
-
+// The fixtures supply match flags only. Python recomputes authentication completeness.
+export function toMlFeatures(d) {
   return {
-    txn_amount: Number(normalizedDispute.amount || 0),
-    previous_txns_from_device: Number(normalizedDispute.previousTxnsFromDevice ?? 1),
-    customer_txn_history_count: Number(normalizedDispute.customerTxnHistoryCount ?? 1),
-    customer_disputed_before_count: Number(normalizedDispute.previousDisputesByCustomer ?? 0),
-    device_id_match: Boolean(normalizedDispute.deviceFingerprintMatch ?? false),
-    cvv_match: Boolean(normalizedDispute.cvvMatch ?? true),
-    avs_match: Boolean(normalizedDispute.avsMatch ?? true),
-    is_first_time_customer: normalizedDispute.isFirstTimeCustomer !== undefined
-      ? Boolean(normalizedDispute.isFirstTimeCustomer)
-      : (normalizedDispute.previousDisputesByCustomer ?? 0) === 0,
-    delivery_address_match_billing: Boolean(normalizedDispute.deliveryAddressMatchBilling ?? true),
-    three_ds_authenticated: Boolean(normalizedDispute.threeDsAuthenticated ?? false),
-    refund_issued: Boolean(normalizedDispute.refundInitiated ?? false),
-    cardholder_ip_country: cardholderIpCountry,
-    billing_country: billingCountry,
-    ip_country_matches_billing_country: cardholderIpCountry === billingCountry,
-    completeness_score: normalizedDispute._evidenceCompletenessScore ?? null
+    txn_amount: d.amount,
+    previous_txns_from_device: d.previousTxnsFromDevice,
+    customer_txn_history_count: d.customerTxnHistoryCount,
+    customer_disputed_before_count: d.previousDisputesByCustomer,
+    device_id_match: d.deviceFingerprintMatch,
+    cvv_match: d.cvvMatch,
+    avs_match: d.avsMatch,
+    is_first_time_customer: d.customerTxnHistoryCount === 0,
+    delivery_address_match_billing: d.deliveryAddressMatchBilling,
+    three_ds_authenticated: d.threeDsAuthenticated,
+    refund_issued: d.refundInitiated,
+    ip_country_matches_billing_country: d.ipCountryMatch,
   };
+}
+
+const origin = process.env.ML_SERVICE_URL || "http://127.0.0.1:8000";
+export async function requestModel(path, features) {
+  const response = await fetch(origin + path, {
+    method: features ? "POST" : "GET",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(features),
+    redirect: "error",
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!response.ok) throw new Error("Model unavailable");
+  return response.json();
 }

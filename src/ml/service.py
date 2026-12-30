@@ -1,183 +1,144 @@
-#!/usr/bin/env python3
-"""
-Chargeback Sentinel - Dispute Win Probability Microservice
-------------------------------------------------------------
-FastAPI microservice exposing the trained scikit-learn Logistic Regression model
-for real-time win probability inference (DisputeWinProbabilityAgent).
-"""
-
-from __future__ import annotations
-
-import sys
+"""Private inference service. Only the release build writes the model bundle."""
 from contextlib import asynccontextmanager
+import logging
 from pathlib import Path
-from typing import Any, Dict
 
 import joblib
-from fastapi import FastAPI, HTTPException
+import numpy as np
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sklearn.calibration import CalibratedClassifierCV
 
-# Ensure src/ml directory is in sys.path for imports
-ml_dir = Path(__file__).parent
-if str(ml_dir) not in sys.path:
-    sys.path.insert(0, str(ml_dir))
+from .evaluation_schema import build_evaluation
+from .features import FEATURE_NAMES, LABEL_ORDER, record_to_features
+from .score_dispute import StringLabelXGBClassifier
 
-from features import record_to_features
-try:
-    from .score_dispute import StringLabelXGBClassifier  # noqa: F401
-except ImportError:
-    from score_dispute import StringLabelXGBClassifier  # noqa: F401
-
-main_mod = sys.modules.get("__main__")
-if main_mod:
-    setattr(main_mod, "StringLabelXGBClassifier", StringLabelXGBClassifier)
-from evaluation_schema import EvaluationValidationError, build_evaluation
-
-MODEL_PATH = Path("model.pkl")
-
-# Load model bundle once at startup
-_bundle: Dict[str, Any] = {}
+MODEL_PATH = Path(__file__).resolve().parents[2] / "model.pkl"
+MODEL_TYPE = "Calibrated XGBoost"
+_bundle = {}
+_evaluation = None
 
 
-def load_model() -> None:
-    global _bundle
-    if not MODEL_PATH.exists():
-        _bundle = {}
+def predict(model, vector):
+    probabilities = model.predict_proba([vector])[0]
+    if (len(probabilities) != len(LABEL_ORDER) or not np.isfinite(probabilities).all()
+            or min(probabilities) < 0 or max(probabilities) > 1
+            or not np.isclose(sum(probabilities), 1)):
+        raise ValueError("Invalid probabilities")
+    return float(probabilities[list(model.classes_).index("won")])
+
+
+def load_model():
+    global _bundle, _evaluation
+    _bundle, _evaluation = {}, None
+    try:
+        candidate = joblib.load(MODEL_PATH)
+        model = candidate["model"]
+        classifier = model.named_steps["classifier"]
+        if (candidate["feature_names"] != FEATURE_NAMES or candidate["label_order"] != LABEL_ORDER
+                or list(model.classes_) != LABEL_ORDER
+                or not isinstance(classifier, CalibratedClassifierCV)
+                or classifier.method not in ("sigmoid", "isotonic")
+                or candidate["version"] != "xgb-v1-" + classifier.method
+                or len(classifier.calibrated_classifiers_) != 5
+                or not all(isinstance(f.estimator, StringLabelXGBClassifier)
+                           and list(f.estimator.classes_) == LABEL_ORDER
+                           for f in classifier.calibrated_classifiers_)):
+            raise ValueError("Incompatible bundle")
+        predict(model, [0.0] * len(FEATURE_NAMES))
+        _bundle = candidate
+    except Exception as error:
+        logging.error("Model initialization failed (%s)", type(error).__name__)
         return
-    _bundle = joblib.load(MODEL_PATH)
+    try:
+        _evaluation = build_evaluation(bundle=_bundle)
+    except Exception as error:
+        logging.error("Evaluation failed (%s)", type(error).__name__)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app):
     load_model()
     yield
 
 
-from fastapi.middleware.cors import CORSMiddleware
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
-app = FastAPI(
-    title="Chargeback Sentinel - ML Agent API",
-    description="Microservice providing real-time win probability inference for dispute risk scoring.",
-    version="1.0.0",
-    lifespan=lifespan,
-)
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc):
+    return JSONResponse({"error": "Invalid dispute features"}, status_code=422)
 
 
 class DisputeFeatures(BaseModel):
-    txn_amount: float = Field(..., description="Transaction monetary amount")
-    previous_txns_from_device: float = Field(0.0, description="Previous order count from device")
-    customer_txn_history_count: float = Field(0.0, description="Customer order history count")
-    customer_disputed_before_count: float = Field(0.0, description="Number of prior disputes filed")
-    device_id_match: bool = Field(False, description="Device fingerprint match status")
-    cvv_match: bool = Field(False, description="CVV match status")
-    avs_match: bool = Field(False, description="AVS match status")
-    is_first_time_customer: bool = Field(False, description="First time customer flag")
-    delivery_address_match_billing: bool = Field(False, description="Delivery matches billing address")
-    three_ds_authenticated: bool = Field(False, description="3DS 2.0 authentication status")
-    refund_issued: bool = Field(False, description="Refund initiated flag")
-    cardholder_ip_country: str = Field("IN", description="Cardholder IP country")
-    billing_country: str = Field("IN", description="Billing country")
-    ip_country_matches_billing_country: bool | None = Field(None, description="Optional precomputed geo match")
-    completeness_score: float | None = Field(None, description="Optional; recomputed from authentication signals")
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+    txn_amount: float = Field(gt=0, le=10000000)
+    previous_txns_from_device: float = Field(ge=0, le=100000, multiple_of=1)
+    customer_txn_history_count: float = Field(ge=0, le=100000, multiple_of=1)
+    customer_disputed_before_count: float = Field(ge=0, le=100000, multiple_of=1)
+    device_id_match: bool
+    cvv_match: bool
+    avs_match: bool
+    is_first_time_customer: bool
+    delivery_address_match_billing: bool
+    three_ds_authenticated: bool
+    refund_issued: bool
+    cardholder_ip_country: str | None = Field(None, pattern="^[A-Z]{2}$")
+    billing_country: str | None = Field(None, pattern="^[A-Z]{2}$")
+    ip_country_matches_billing_country: bool | None = None
+    completeness_score: float | None = Field(None, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def check_geo(self):
+        ip, billing = self.cardholder_ip_country, self.billing_country
+        match = self.ip_country_matches_billing_country
+        if bool(ip) != bool(billing) or (not ip and match is None):
+            raise ValueError("Supply both countries or the match flag")
+        if ip and match is not None and match != (ip == billing):
+            raise ValueError("Conflicting geography")
+        return self
 
 
 @app.get("/health")
-def health() -> Dict[str, Any]:
-    model_loaded = "model" in _bundle
-    return {
-        "status": "ok" if model_loaded else "model_not_loaded",
-        "service": "DisputeWinProbabilityAgent",
-        "modelLoaded": model_loaded,
-        "modelPath": str(MODEL_PATH.resolve()),
-    }
+def health():
+    loaded = bool(_bundle)
+    return {"status": "ok" if loaded else "model_not_loaded", "modelLoaded": loaded,
+            "service": "DisputeWinProbabilityAgent", "modelType": MODEL_TYPE if loaded else None,
+            "version": _bundle.get("version")}
+
+
+@app.get("/ready")
+def ready():
+    return JSONResponse(health(), status_code=200 if _bundle else 503)
 
 
 @app.post("/score")
-def score(features: DisputeFeatures) -> Dict[str, Any]:
-    if "model" not in _bundle:
-        raise HTTPException(
-            status_code=503,
-            detail="Model not loaded — run `npm run ml:train` first, then restart this service.",
-        )
-
-    record = features.model_dump()
-    model = _bundle["model"]
-
-    feature_vector = record_to_features(record)
-    probabilities = model.predict_proba([feature_vector])[0]
-
-    if hasattr(model, "named_steps") and "classifier" in model.named_steps:
-        classes = list(model.named_steps["classifier"].classes_)
-    elif hasattr(model, "classes_"):
-        classes = list(model.classes_)
-    else:
-        classes = ["lost", "not_contested", "won"]
-
-    if "won" not in classes:
-        raise HTTPException(status_code=500, detail="Invalid model classes configuration.")
-
-    win_index = classes.index("won")
-    win_probability = float(probabilities[win_index])
-
-    classifier = model.named_steps["classifier"] if hasattr(model, "named_steps") else model
-    model_name = type(classifier).__name__
-
-    return {
-        "winProbability": round(win_probability, 4),
-        "agent": "DisputeWinProbabilityAgent",
-        "modelType": f"Calibrated XGBoost ({model_name})" if "Calibrated" in model_name or "XGB" in model_name else "LogisticRegression (scikit-learn)",
-        "dataNotice": _bundle.get("synthetic_data_notice", "Trained on synthetic data."),
-    }
+def score(features: DisputeFeatures):
+    if not _bundle:
+        raise HTTPException(503, "Model unavailable")
+    try:
+        probability = predict(_bundle["model"], record_to_features(features.model_dump()))
+    except Exception:
+        raise HTTPException(503, "Scoring unavailable") from None
+    return {"winProbability": round(probability, 4), "agent": "DisputeWinProbabilityAgent",
+            "modelType": MODEL_TYPE, "version": _bundle.get("version"),
+            "dataNotice": "Trained on rule-derived synthetic disputes."}
 
 
 @app.get("/api/model/evaluation")
-def get_model_evaluation() -> JSONResponse:
-    """
-    Return the versioned ML evaluation payload (schema 1.0).
-
-    Schema versioning policy (MAJOR.MINOR):
-      MAJOR bump — breaking: field removal, rename, type change, semantic change.
-      MINOR bump — additive: new optional fields/sections; 1.0 consumers ignore them.
-
-    Required sections: status, dataset, model, summary, perClassMetrics,
-                       confusionMatrix, errorAnalysis, governance.
-    Optional sections carry an explicit `available: true/false` flag.
-    """
-    try:
-        payload = build_evaluation()
-        return JSONResponse(content=payload)
-    except EvaluationValidationError as exc:
-        return JSONResponse(
-            status_code=422,
-            content={
-                "schemaVersion": "1.0",
-                "error": "evaluation_validation_failed",
-                "detail": str(exc),
-            },
-        )
-    except Exception as exc:  # noqa: BLE001
-        return JSONResponse(
-            status_code=500,
-            content={
-                "schemaVersion": "1.0",
-                "evaluation": {
-                    "status": "error",
-                    "reason": f"Internal evaluation error: {type(exc).__name__}: {exc}",
-                },
-            },
-        )
+def get_model_evaluation():
+    return _evaluation or {"schemaVersion": "1.0", "evaluation": {
+        "status": "unavailable", "reason": "Evaluation unavailable"}}
 
 
-if __name__ == "__main__":
-    import uvicorn
+class TomQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    message: str = Field(min_length=1, max_length=500)
 
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+
+@app.post("/tom/intent")
+def classify_intent(question: TomQuestion):
+    from .tom import classify
+    return classify(question.message)

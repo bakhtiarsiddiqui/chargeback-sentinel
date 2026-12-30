@@ -10,7 +10,7 @@ help:
 	@echo "  make test-js        Run Node.js unit tests"
 	@echo "  make test-py        Run Python ML unit tests"
 	@echo "  make generate-data  Generate synthetic chargeback dataset"
-	@echo "  make train-ml       Train Logistic Regression dispute win scorer"
+	@echo "  make train-ml       Train calibrated XGBoost dispute win scorer"
 	@echo "  make eval-ml        Evaluate ML model on held-out test split"
 	@echo "  make clean          Clean build artifacts and temporary files"
 
