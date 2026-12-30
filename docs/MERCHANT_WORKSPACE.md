@@ -11,6 +11,10 @@
 
 Use [Razorpay’s dispute dashboard guide](https://razorpay.com/docs/payments/disputes/dashboard/) and the actual dispute notice to decide how to respond. Sentinel cannot accept a claim, submit a contest, move funds, confirm a bank deposit or guarantee recovery.
 
+## Use Tom with the browser closed
+
+The [standalone Mac app](../desktop/README.md) has its own floating control, local wake phrase and speech pipeline. Its microphone, account session and chat history are independent of the browser. Quit the browser or stop web listening before enabling the native microphone to avoid duplicate replies.
+
 ## Hands-free summaries
 
 Drag the blue Tom button or use its arrow keys. Click Tom to toggle the chat. The nearby microphone opens a consent dialog. After **Enable Hey Tom**, wait for **Hey Tom on** and say “Hey Tom give me a weekly summary” in one phrase. Alternatively, say “Hey Tom”, wait for **Ask now**, and ask a question within eight seconds. Try “Monthly summary” and “Last month’s transactions”. If recognition misses the opening phrase, repeat it clearly. If the period is unclear, check the spoken date and ask again. Speech can be misheard.

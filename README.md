@@ -8,6 +8,10 @@ Choose **Strong evidence** and click **Run AI Analysis**. Even with a favorable 
 
 ![Desktop dispute overview](docs/screenshots/overview.png)
 
+## Tom for Mac
+
+[Build the standalone desktop assistant](desktop/README.md) on an Apple Silicon Mac. Drag Tom between apps, close the browser and enable **Hey Tom** to hear weekly summaries or review the selected chargeback. The desktop agent uses local speech recognition and macOS voices. It starts muted and keeps the transcript inside chat. The default build uses the same nine synthetic stores as the web demo.
+
 ## Merchant workspace
 
 [Open merchant payments](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html) or [ask Tom about a missing delivery record](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html?store=CB-1003#tom). Review a payment, see the reported chargeback reason, check the response window and prepare a draft for human review. Each of nine stores has a separate synthetic ledger.
