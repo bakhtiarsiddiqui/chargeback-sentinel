@@ -8,15 +8,11 @@ Choose **Strong evidence** and click **Run AI Analysis**. Even with a favorable 
 
 ![Desktop dispute overview](docs/screenshots/overview.png)
 
-## Tom for Mac
-
-[Build the standalone desktop assistant](desktop/README.md) on an Apple Silicon Mac. Drag Tom between apps, close the browser and enable **Hey Tom** to hear weekly summaries or review the selected chargeback. The desktop agent uses local speech recognition and macOS voices. It starts muted and keeps the transcript inside chat. The default build uses the same nine synthetic stores as the web demo.
-
 ## Merchant workspace
 
 [Open merchant payments](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html) or [ask Tom about a missing delivery record](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html?store=CB-1003#tom). Review a payment, see the reported chargeback reason, check the response window and prepare a draft for human review. Each of nine stores has a separate synthetic ledger.
 
-Drag **Tom** to move the chat button. Select its microphone. To listen while switching tabs or minimizing Chrome, check **Keep listening in the background**. Choose **Enable Hey Tom** and grant permission. Keep the tab open and device awake. Say “Hey Tom, give me a weekly summary” or “Hey Tom, give me a monthly summary”. A closed chat stays closed during spoken replies. Open Tom to see the text. Say “Hey Tom, stop listening” between replies or select the stop button. Supported browsers may send audio to a speech service. Use a private place and keep sensitive details out of chat.
+Drag **Tom** to move the chat button. Select its microphone, choose **Enable Hey Tom** and grant permission. Say “Hey Tom, give me a weekly summary” or “Hey Tom, give me a monthly summary”. A closed chat stays closed during spoken replies. Open Tom to see the text. Tom runs only inside the merchant workspace. Switching apps or tabs, minimizing the browser or leaving the page stops voice. Enable it again when you return. Supported browsers may send audio to a speech service. Use a private place and keep sensitive details out of chat.
 
 The public app uses a local intent model, deterministic ledger totals and browser speech. The [integration guide](docs/MERCHANT_WORKSPACE.md) covers date boundaries, the optional authenticated read-only Razorpay connector and the disabled paid voice path. No real merchant is connected to the demo.
 

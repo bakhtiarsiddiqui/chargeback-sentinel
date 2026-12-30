@@ -19,5 +19,5 @@ Results come from live inference. The percentages are recorded observations, nev
 
 1. Open [NutriBox](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html?store=CB-1003). Check the 22 simulated payments. Open **Chargebacks** and select CB-1003. Review its deadline and missing delivery evidence.
 2. Click **Tom** in the floating button and ask “Why was it flagged?” and “What next?” Close chat. Drag the button anywhere in the viewport.
-3. Use its microphone, check **Keep listening in the background**, choose **Enable Hey Tom** and approve access. Wait for **Background mic on** and minimize the browser. In a supported browser say “Hey Tom give me a weekly summary”. Wait for the reply to finish and say “Hey Tom give me a monthly summary”. Open Tom to compare the written results. Say “Hey Tom, stop listening” or use the stop control to finish.
+3. Use its microphone, choose **Enable Hey Tom** and approve access. In a supported browser say “Hey Tom give me a weekly summary”. Wait for the reply to finish and say “Hey Tom give me a monthly summary”. Open Tom to compare the written results. Switch tabs and return. Verify that the microphone stays off until you enable it again.
 4. If audio is unavailable, use the same questions in chat. [Voice, privacy and snapshot scope](MERCHANT_WORKSPACE.md)

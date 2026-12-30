@@ -1,10 +1,10 @@
 # Verification report · 29 December 2026 UTC
 
-## Background microphone update
+## Workspace-only voice
 
-The [workspace](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html) now offers separate, per-session background listening. The new local run passed 20 Node tests, 65 Python tests and 15 Playwright tests. These cover explicit opt-in, ignoring ambient transcripts, the wake-only spoken cue, stopping by voice, microphone loss, a late permission response, page exit and browser suspension. The original hands-free results below describe the prior release.
+Tom is confined to the merchant page. To check this release, activate voice in the [workspace](https://chargeback-sentinel-bakhtiar.vercel.app/merchant.html), switch tabs or apps, then return. The microphone must stay off. Re-enable it explicitly to ask a question. The [voice guide](MERCHANT_WORKSPACE.md#hands-free-summaries) describes the current controls.
 
-In a separate desktop Chrome check, another tab gained focus and the window was minimized. The speech recognizer took two synthetic audio tracks and real speech synthesis started both the weekly and monthly replies. The closed chat contained zero transcript characters. Opening chat brought back both responses. Chrome reported the page as visible despite loss of focus and a minimized window, so the browser checks also simulated a hidden page. A separate virtual-mic recording missed the first wake phrase. Physical microphone quality, locked or sleeping devices and mobile background operation remain unverified. See the [background voice guide](MERCHANT_WORKSPACE.md#use-tom-with-the-browser-minimized).
+Local checks passed 20 JavaScript tests, 65 Python tests and 15 browser and API tests. The browser suite simulates focus loss, a hidden tab, page suspension, navigation, a stale speech callback and a late microphone permission response. The tests also verify that foreground voice still answers weekly and monthly questions and typed chat remains available.
 
 ## Earlier merchant workspace and hands-free Tom
 

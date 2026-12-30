@@ -11,26 +11,11 @@
 
 Use [Razorpay’s dispute dashboard guide](https://razorpay.com/docs/payments/disputes/dashboard/) and the actual dispute notice to decide how to respond. Sentinel cannot accept a claim, submit a contest, move funds, confirm a bank deposit or guarantee recovery.
 
-## Use Tom with the browser closed
-
-The [standalone Mac app](../desktop/README.md) has its own floating control, local wake phrase and speech pipeline. Its microphone, account session and chat history are independent of the browser. Quit the browser or stop web listening before enabling the native microphone to avoid duplicate replies.
-
 ## Hands-free summaries
 
 Drag the blue Tom button or use its arrow keys. Click Tom to toggle the chat. The nearby microphone opens a consent dialog. After **Enable Hey Tom**, wait for **Hey Tom on** and say “Hey Tom give me a weekly summary” in one phrase. Alternatively, say “Hey Tom”, wait for **Ask now**, and ask a question within eight seconds. Try “Monthly summary” and “Last month’s transactions”. If recognition misses the opening phrase, repeat it clearly. If the period is unclear, check the spoken date and ask again. Speech can be misheard.
 
-Hands-free mode listens between replies, including when the chat is closed. By default, hiding the workspace or moving focus to another tab stops listening. The browser may process ambient speech. The client filters for the wake phrase before sending a question to Sentinel. Answers play aloud. The transcript lives in memory with the payment conversation. Closing chat removes its messages from the page until reopened. The launcher shows microphone state only. Stop with the square control, or say “Hey Tom stop listening”. Leaving the page, refreshing the account or signing out also stops listening.
-
-### Use Tom with the browser minimized
-
-1. In desktop Chrome, choose the microphone beside Tom. Check **Keep listening in the background** and select **Enable Hey Tom**. Grant microphone access. The option is off by default and only applies to this hands-free session.
-2. Wait for **Background mic on**. The tab title also shows that the background microphone is active. Switch to another tab or minimize Chrome, keeping the workspace open.
-3. Say “Hey Tom, give me a monthly summary”. For a two-part request, say “Hey Tom”, wait for “I’m listening”, then ask within eight seconds. Let Tom finish speaking before another command. The chat stays closed unless you open it.
-4. Say “Hey Tom, stop listening” between replies or use the square stop control. Refreshing, leaving the page, revoking microphone access or ending the session also disconnects capture. Enable the option again for a new session.
-
-This opt-in keeps a [microphone track](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) open and reuses it for [speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/start). Anyone nearby can trigger Tom and hear financial details. Use it in a private setting. Browser speech services may process ambient audio. No recording is stored by Sentinel. This option does not enable background recording for regular browser calls or OpenAI voice.
-
-Keep the computer awake. Mobile and desktop browsers can [suspend background tabs](https://developer.chrome.com/docs/web-platform/page-lifecycle-api). The app stops on a freeze event and cannot run when the browser is closed. Private account expiry still applies after 15 minutes. No system-wide service or automatic microphone activation is installed.
+Hands-free mode listens between replies while the merchant page is visible and focused, including when the chat is closed. The browser may process ambient speech. The client filters for the wake phrase before sending a question to Sentinel. Answers play aloud. The transcript lives in memory with the payment conversation. Closing chat removes its messages from the page until reopened. The launcher shows microphone state only. Stop with the square control, or say “Hey Tom stop listening”. Switching apps or tabs, minimizing the browser, suspending the page, refreshing the account or signing out ends voice capture and playback. Explicitly enable voice again after returning. Tom has no standalone desktop app or system-wide listener.
 
 The server uses the ledger snapshot’s timestamp and IST. A week starts Monday at midnight and a month starts on day one. Current periods run through the snapshot. Previous periods stop at the next boundary. The report counts payments by creation time and shows current captured value, failed payments, recorded refunds and payments linked to chargebacks. Separately it counts chargebacks opened in the period, including those for older payments, and groups open exposure by currency. Captured value does not establish settlement.
 

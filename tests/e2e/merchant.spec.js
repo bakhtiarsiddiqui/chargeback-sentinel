@@ -103,14 +103,14 @@ async function simulateVoice(page) {
     window.starts = 0;
     window.denied = false;
     class Mic {
-      start(track) {
-        this.track = track;
+      start() {
         window.starts++;
         window.mic = this;
         if (window.denied) this.onerror({ error: "not-allowed" });
         else this.onstart();
       }
       abort() {
+        this.aborted = true;
         this.onend();
       }
     }
@@ -128,7 +128,7 @@ async function simulateVoice(page) {
         speak: (u) => {
           window.spoken = u;
         },
-        cancel() {},
+        cancel() { window.cancelled = true; },
       },
     });
   });
@@ -297,130 +297,76 @@ test("launcher fits a phone after moving and loads the measured type and palette
   await expect(page.locator("#tom")).toBeHidden();
 });
 
-async function simulateBackground(page) {
+test("Tom is confined to the active workspace and stays off on return", async ({ page }) => {
   await simulateVoice(page);
-  await page.addInitScript(() => {
-    window.streamCount = 0;
-    const media = {
-      async getUserMedia() {
-        window.streamCount++;
-        const track = (window.track = {
-          readyState: "live",
-          stop() {
-            this.readyState = "ended";
-          },
-        });
-        const stream = {
-          getTracks: () => [track],
-          getAudioTracks: () => [track],
-        };
-        if (window.deferPermission)
-          return new Promise((resolve) => {
-            window.grant = () => resolve(stream);
-          });
-        return stream;
-      },
-    };
-    Object.defineProperty(navigator, "mediaDevices", { value: media });
-    window.hideWorkspace = () => {
-      Object.defineProperty(document, "hidden", {
-        value: true,
-        configurable: true,
-      });
-      document.dispatchEvent(new Event("visibilitychange"));
-    };
-    window.say = (phrase) => {
-      const result = [{ transcript: phrase }];
-      result.isFinal = true;
-      return window.mic.onresult({ resultIndex: 0, results: [result] });
-    };
-  });
   await page.goto("/merchant.html?store=CB-1003");
-  await page.locator("#wake").click();
-  await expect(page.locator("#backgroundMic")).not.toBeChecked();
-}
-test("default Hey Tom releases the mic on tab hide", async ({ page }) => {
-  await simulateBackground(page);
-  await page.locator("#startWake").click();
-  await expect(page.locator("#dockLabel")).toHaveText("Hey Tom on");
-  await page.evaluate(() => window.hideWorkspace());
-  await expect(page.locator("#wake")).toHaveAttribute("aria-pressed", "false");
-  expect(await page.evaluate(() => window.streamCount)).toBe(0);
-});
-test("background voice waits for Hey Tom, reuses the consented track and stops by voice", async ({
-  page,
-}) => {
+  const wake = page.locator("#wake");
   const sent = [];
   page.on("request", (r) => {
     if (r.method() === "POST" && r.url().endsWith("/api/merchant/tom"))
       sent.push(r.postDataJSON().message);
   });
-  await simulateBackground(page);
-  await page.locator("#backgroundMic").check();
-  await capture(page, "background-consent");
-  await page.locator("#startWake").click();
-  await expect(page.locator("#dockLabel")).toHaveText("Background mic on");
-  await expect(page).toHaveTitle(/Background mic/);
-  await page.evaluate(() => window.hideWorkspace());
-  await page.evaluate(() => window.say("ambient conversation"));
-  await page.evaluate(() => window.say("Hey Tom"));
-  expect(await page.evaluate(() => window.spoken.text)).toBe("I’m listening.");
-  expect(sent).toEqual([]);
-  await page.evaluate(() => window.spoken.onend());
-  await expect(page.locator("#dockLabel")).toHaveText("Ask now");
-  await page.evaluate(() => window.say("give a monthly summary"));
-  expect(await page.evaluate(() => window.spoken.text)).toContain(
-    "this month so far",
-  );
-  await expect(page.locator("#tom")).toBeHidden();
-  await expect(page.locator("#messages")).toBeEmpty();
-  await page.evaluate(() => window.spoken.onend());
-  await expect(page.locator("#dockLabel")).toHaveText("Background mic on");
-  expect(
-    await page.evaluate(
-      () => window.mic.track === window.track && window.streamCount === 1,
-    ),
-  ).toBe(true);
-  await page.evaluate(() => window.say("Hey Tom, stop listening."));
-  await expect(page.locator("#wake")).toHaveAttribute("aria-pressed", "false");
-  await expect(page).not.toHaveTitle(/Background mic/);
-  expect(await page.evaluate(() => window.track.readyState)).toBe("ended");
-  expect(sent).toEqual(["give a monthly summary"]);
-  await page.locator("#wake").click();
-  await expect(page.locator("#backgroundMic")).not.toBeChecked();
-});
-test("late permission, track loss and browser suspension cannot resume background capture", async ({
-  page,
-}) => {
-  await simulateBackground(page);
-  await page.evaluate(() => {
-    window.deferPermission = true;
-  });
-  await page.locator("#backgroundMic").check();
-  await page.locator("#startWake").click();
-  await page.waitForFunction(() => !!window.grant);
-  await page.locator("#wake").click();
-  await page.evaluate(() => {
-    window.grant();
-    window.deferPermission = false;
-  });
-  await page.waitForFunction(() => window.track.readyState === "ended");
-  expect(await page.evaluate(() => window.starts)).toBe(0);
-  for (const event of ["device", "freeze", "pagehide"]) {
-    await page.locator("#wake").click();
-    await page.locator("#backgroundMic").check();
+  for (const event of ["blur", "visibilitychange", "freeze", "pagehide"]) {
+    await wake.click();
+    await expect(page.locator("#backgroundMic")).toHaveCount(0);
+    await expect(page.locator("#consent")).toContainText("only in this workspace");
     await page.locator("#startWake").click();
-    await expect(page.locator("#dockLabel")).toHaveText("Background mic on");
-    await page.evaluate((event) => {
-      if (event === "device") window.track.onended();
-      else if (event === "freeze") document.dispatchEvent(new Event("freeze"));
-      else window.dispatchEvent(new Event("pagehide"));
-      window.mic.onend();
+    await expect(wake).toHaveAttribute("aria-pressed", "true");
+    const before = await page.evaluate(() => window.starts);
+    await page.evaluate(async (event) => {
+      const mic = window.mic;
+      if (event === "visibilitychange")
+        Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      const target = ["blur", "pagehide"].includes(event) ? window : document;
+      target.dispatchEvent(new Event(event));
+      if (event === "visibilitychange") delete document.hidden;
+      window.dispatchEvent(new Event("focus"));
+      document.dispatchEvent(new Event("visibilitychange"));
+      mic.onend();
+      const result = [{ transcript: "Hey Tom, give a monthly summary" }];
+      result.isFinal = true;
+      await mic.onresult({ resultIndex: 0, results: [result] });
     }, event);
-    await expect(page.locator("#wake")).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-    expect(await page.evaluate(() => window.track.readyState)).toBe("ended");
+    await expect(wake).toHaveAttribute("aria-pressed", "false");
+    expect(await page.evaluate(() => window.mic.aborted)).toBe(true);
+    expect(await page.evaluate(() => window.starts)).toBe(before);
   }
+  expect(sent).toEqual([]);
+  await page.locator("#tomToggle").click();
+  await expect(page.locator("#message")).toBeEnabled();
+});
+
+test("switching away cancels playback and stale speech cannot reopen the mic", async ({ page }) => {
+  await simulateVoice(page);
+  await page.goto("/merchant.html?store=CB-1003");
+  await page.locator("#wake").click();
+  await page.locator("#startWake").click();
+  await page.evaluate(async () => {
+    const result = [{ transcript: "Hey Tom, summarize this week" }];
+    result.isFinal = true;
+    await window.mic.onresult({ resultIndex: 0, results: [result] });
+    window.dispatchEvent(new Event("blur"));
+    window.spoken.onend();
+  });
+  expect(await page.evaluate(() => window.cancelled)).toBe(true);
+  await expect(page.locator("#wake")).toHaveAttribute("aria-pressed", "false");
+  expect(await page.evaluate(() => window.starts)).toBe(1);
+});
+
+test("late microphone permission after leaving the page releases the track", async ({ page }) => {
+  await page.goto("/merchant.html");
+  const result = await page.evaluate(async () => {
+    const { startConversation } = await import("/voice.js");
+    let grant, released = 0, ended = 0;
+    Object.defineProperty(navigator, "mediaDevices", {
+      value: { getUserMedia: () => new Promise((resolve) => { grant = resolve; }) },
+    });
+    startConversation({ state() {}, error() { ended++; } }, true);
+    await Promise.resolve();
+    window.dispatchEvent(new Event("blur"));
+    grant({ getTracks: () => [{ stop() { released++; } }] });
+    await Promise.resolve();
+    return { released, ended };
+  });
+  expect(result).toEqual({ released: 1, ended: 1 });
 });
